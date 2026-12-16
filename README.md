@@ -1,7 +1,7 @@
-# fsn-hd-text — texto nativo a alta resolución para Fate/stay night REMASTERED
+# FSN-HD-text — texto nativo a alta resolución para Fate/stay night REMASTERED
 
-Parche no oficial (proxy OpenGL `opengl32.dll`) que hace que el texto de
-*Fate/stay night REMASTERED* (Steam app `2396980`) se renderice a la resolución
+Parche no oficial que hace que el texto de
+*Fate/stay night REMASTERED* se renderice a la resolución
 real de la ventana (1440p, 4K, etc.) en lugar de rasterizarse a 1080p y
 escalarse. No modifica el `.exe`, ni los assets, ni los guardados/logros.
 
