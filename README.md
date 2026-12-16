@@ -1,6 +1,6 @@
 # FSN-HD-text — native high-resolution text for Fate/stay night REMASTERED
 
-> **AI disclaimer: This patch (code, tests and documentation) was created 100% with AI.
+> AI disclaimer: This patch (code, tests and documentation) was created 100% with AI.
 
 Unofficial patch that makes the text of *Fate/stay night REMASTERED* look crisp
 at high resolutions (1440p, 4K, etc.) instead of blurry/upscaled. It does not
