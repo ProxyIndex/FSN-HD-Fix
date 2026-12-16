@@ -357,6 +357,7 @@ static void WINAPI w_BlendFuncSeparate(GLenum sr, GLenum dr, GLenum sa, GLenum d
 
 
 #include "hi_text.inc"
+#include "boot_skip.inc"
 
 // ---------- hooked static exports ----------
 extern "C" {
@@ -388,6 +389,7 @@ __declspec(dllexport) void WINAPI glTexParameteri(GLenum target, GLenum pname, G
     real(target, pname, param);
 }
 __declspec(dllexport) void WINAPI glViewport(GLint x, GLint y, GLsizei w, GLsizei h) {
+    bootSkipTick();
     logViewport(x, y, w, h);
     logSite1("Viewport");
     static auto real = (decltype(&glViewport))realWglGP("glViewport");
@@ -448,6 +450,7 @@ __declspec(dllexport) const GLubyte* WINAPI glGetString(GLenum name) {
     return r;
 }
 __declspec(dllexport) void WINAPI glFlush(void) {
+    bootSkipTick();
     static auto real = (decltype(&glFlush))realWglGP("glFlush");
     long long c = ++g_flushCount;
     if ((c % 600) == 0) logf("glFlush count=%lld", c);
@@ -997,6 +1000,7 @@ static void debugDraw(const char* via, GLenum mode, GLint first, GLsizei count) 
 }
 
 extern "C" __declspec(dllexport) void WINAPI glDrawArrays(GLenum mode, GLint first, GLsizei count) {
+    bootSkipTick();
     { char ex[96]; _snprintf_s(ex, sizeof(ex), _TRUNCATE, "mode=0x%X count=%d", (unsigned)mode, (int)count); logSite2("DrawArrays-static", ex); }
     debugDraw("static", mode, first, count);
     ringPush("glDrawArrays(mode=0x%X,first=%d,count=%d)", mode, first, (int)count);
@@ -1009,6 +1013,7 @@ extern "C" __declspec(dllexport) void WINAPI glDrawArrays(GLenum mode, GLint fir
     if (real) real(mode, first, count);
 }
 static void WINAPI w_DrawArrays(GLenum mode, GLint first, GLsizei count) {
+    bootSkipTick();
     { char ex[96]; _snprintf_s(ex, sizeof(ex), _TRUNCATE, "mode=0x%X count=%d", (unsigned)mode, (int)count); logSite2("DrawArrays-glew", ex); }
     debugDraw("glew", mode, first, count);
     ringPush("glDrawArrays(mode=0x%X,first=%d,count=%d)", mode, first, (int)count);
@@ -1026,6 +1031,7 @@ static PFN_DrawElements realDrawElementsPtr() {
     return p;
 }
 extern "C" __declspec(dllexport) void WINAPI glDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices) {
+    bootSkipTick();
     { char ex[96]; _snprintf_s(ex, sizeof(ex), _TRUNCATE, "mode=0x%X count=%d", (unsigned)mode, (int)count); logSite2("DrawElements-static", ex); }
     debugDraw("static-el", mode, 0, count);
     ringPush("glDrawElements(count=%d)", (int)count);
@@ -1037,6 +1043,7 @@ extern "C" __declspec(dllexport) void WINAPI glDrawElements(GLenum mode, GLsizei
     if (real) real(mode, count, type, indices);
 }
 static void WINAPI w_DrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices) {
+    bootSkipTick();
     { char ex[96]; _snprintf_s(ex, sizeof(ex), _TRUNCATE, "mode=0x%X count=%d", (unsigned)mode, (int)count); logSite2("DrawElements-glew", ex); }
     debugDraw("glew-el", mode, 0, count);
     ringPush("glDrawElements(count=%d)", (int)count);
@@ -1506,9 +1513,10 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
             std::string logPath = dir + "\\fsn_gl_trace.log";
             g_slog = fopen((dir + "\\fsn_shaders.log").c_str(), "w");
             g_log = fopen(logPath.c_str(), "a");
-            if (g_log) logf("=== fsn hd-text proxy attached pid=%u real=%p cfg: enabled=%d scale=%s sizes=%zu lanczos=%d sharp=%.2f ===",
+            if (g_log) logf("=== fsn hd-text proxy attached pid=%u real=%p cfg: enabled=%d scale=%s sizes=%zu lanczos=%d sharp=%.2f skip_notice=%d ===",
                             (unsigned)GetCurrentProcessId(), (void*)g_real, (int)g_hiCfg.enabled,
-                            g_hiCfg.scaleAuto ? "auto" : "fixed", g_hiCfg.sizes.size(), (int)g_hiCfg.lanczos, (double)g_hiCfg.sharpness);
+                            g_hiCfg.scaleAuto ? "auto" : "fixed", g_hiCfg.sizes.size(), (int)g_hiCfg.lanczos, (double)g_hiCfg.sharpness,
+                            (int)g_hiCfg.skipNotice);
         }
     } else if (reason == DLL_PROCESS_DETACH) {
         if (g_log) { logf("=== detach flushcount=%lld", g_flushCount); fclose(g_log); g_log = nullptr; }

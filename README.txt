@@ -8,6 +8,13 @@ INSTALL (drag & drop):
   2. Launch the game in a window/fullscreen wider than 1920 px (2560x1440, 3840x2160, ...).
      Scale is automatic: window_width / 1920. 1920x1080 and below keep the normal renderer.
 
+WHAT IT DOES:
+  - Draws the game text at the real window resolution (2560x1440, 4K, ...) instead
+    of upscaling it from 1080p.
+  - Skips the startup notice/warning screen (fiction / content notice shown when
+    the game launches). Enabled by default; set skip_notice=0 in [boot] inside
+    fsn_patch.ini to see the notice again.
+
 UNINSTALL:
   Run uninstall.bat (deletes opengl32.dll, fsn_patch.ini, debug logs and the
   %TEMP%\fsn_hd_text cache), or just close the game and delete opengl32.dll
@@ -18,7 +25,7 @@ NOTES:
   - Native text is provided for the English/Latin US font; other languages use a
     scaled fallback that keeps the correct layout.
   - fsn_patch.ini is optional; defaults are used when missing (scale=auto,
-    sharpness=0.60, sizes=44,40,38,20,18).
+    sharpness=0.60, sizes=44,40,38,20,18, skip_notice=1).
   - Code: MIT license. Embedded FreeType: FreeType Project License (see NOTICE /
     third_party/freetype/FTL.TXT in the repository).
   - Unofficial fan project, not affiliated with TYPE-MOON / Aniplex / Nitroplus / Steam.

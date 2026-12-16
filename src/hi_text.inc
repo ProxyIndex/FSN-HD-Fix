@@ -21,6 +21,7 @@ struct HiConfig {
     std::vector<std::pair<unsigned, unsigned>> ranges;
     bool lanczos = true;
     float sharpness = 0.60f;
+    bool skipNotice = true;
     bool debugLog = false;
     HiConfig() {
         sizes = {44, 40, 38, 20, 18};
@@ -133,6 +134,7 @@ static void hiLoadConfig() {
             }
             else if (full == "present.lanczos") g_hiCfg.lanczos = hiParseBool(val);
             else if (full == "present.sharpness") { try { g_hiCfg.sharpness = (float)std::stod(val); } catch (...) {} if (g_hiCfg.sharpness < 0) g_hiCfg.sharpness = 0; if (g_hiCfg.sharpness > 2.5f) g_hiCfg.sharpness = 2.5f; }
+            else if (full == "boot.skip_notice" || full == "boot.skip_warning") g_hiCfg.skipNotice = hiParseBool(val);
             else if (full == "debug.log") g_hiCfg.debugLog = hiParseBool(val);
         }
         fclose(f);

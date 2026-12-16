@@ -3,8 +3,9 @@
 > AI disclaimer: This patch (code, tests and documentation) was created 100% with AI.
 
 Unofficial patch that makes the text of *Fate/stay night REMASTERED* look crisp
-at high resolutions (1440p, 4K, etc.) instead of blurry/upscaled. It does not
-modify the game's `.exe`, its assets, your saves or your achievements.
+at high resolutions (1440p, 4K, etc.) instead of blurry/upscaled, and skips the
+startup notice screen. It does not modify the game's `.exe`, its assets, your
+saves or your achievements.
 
 ## What it does
 
@@ -18,6 +19,9 @@ your window, while everything else keeps working exactly as before:
 - The layout, the story, the menus, the backgrounds and the transitions stay
   the same.
 - It works automatically for any window wider than 1920 px; no setup needed.
+- It skips the startup notice screen (the "work of fiction / graphic scenes /
+  recording" warning shown every time the game launches), saving about ten
+  seconds per launch. This can be turned off in `fsn_patch.ini`.
 - It does not modify the game's `.exe`, saves, achievements or assets.
 
 Native sharp text is available for **English/Latin** text (the game's US font).
@@ -36,7 +40,8 @@ the lower strip in each panel is a 4× pixel zoom of “lightning —”.*
 - *Fate/stay night REMASTERED* from Steam.
 - A window/fullscreen **wider than 1920 px** to enjoy sharp text (2560×1440,
   3840×2160, 3200×1800, ...). At 1920×1080 or lower the game already looks the
-  same, so the patch simply disables itself.
+  same, so the sharp-text part simply disables itself (the startup-notice skip
+  still works at any resolution).
 - Nothing else to install: no Python, no extra DLLs, no font extraction.
 
 ## Installation (drag and drop)
@@ -49,8 +54,10 @@ the lower strip in each panel is a 4× pixel zoom of “lightning —”.*
    - **`opengl32.dll`** — required. This is the whole patch.
    - `fsn_patch.ini` — optional. Only needed if you want to change settings.
    - `uninstall.bat` — optional. Lets you remove the patch with a double-click.
-4. Start the game in fullscreen (or a window) at 2560×1440, 4K, etc.
-   
+4. Start the game in fullscreen (or a window) at 2560×1440, 4K, etc. The
+   startup notice screen is skipped and, once text appears, it is drawn natively.
+   That's it.
+
 > The very first time text appears, the game may pause for about one second
 > while the patch looks for the game's font. This is normal and happens only
 > once per launch.
@@ -71,6 +78,9 @@ scale=auto              ; auto = window width / 1920 (1440p -> 1.33, 4K -> 2.0)
 [present]
 lanczos=1               ; 1 = smoother scene upscaling + sharpening, 0 = basic
 sharpness=0.60          ; 0 = off ... higher = crisper scene (0.4 – 0.9 typical)
+
+[boot]
+skip_notice=1           ; 1 = skip the startup notice screen, 0 = show it normally
 
 [debug]
 log=0                   ; 1 = write diagnostic logs (only if asked to report a bug)
@@ -104,6 +114,9 @@ back to normal immediately. Saves, settings and achievements are untouched.
 - **Text in another language (Japanese/Chinese) is not sharper.** That is
   expected in this version: only the English/Latin font gets native sharp
   text; other languages keep the original look so the layout is never broken.
+- **The startup notice / warning no longer appears.** That is intended: the
+  patch skips it by default. To see it again, set `skip_notice=0` under `[boot]`
+  in `fsn_patch.ini`.
 - **The game does not start or crashes.** Remove `opengl32.dll` from the game
   folder to go back to normal. If you can, re-add it with `[debug] log=1` in
   `fsn_patch.ini` and open an issue with the log and your Windows/GPU details.
@@ -122,6 +135,9 @@ back to normal immediately. Saves, settings and achievements are untouched.
   available).
 - Rare effects that alter glyph shapes (for example synthetic bold/outlines)
   may use the scaled fallback if they cannot be identified safely.
+- The startup-notice skip is matched to the current Steam build of the game. If
+  the game is updated, it turns itself off automatically (the notice is shown
+  again) while the rest of the patch keeps working.
 - Tested on Windows 10/11 x64 with an NVIDIA GPU at 2560×1440. Other sizes are
   handled automatically (`scale=auto`); please report any issue.
 
@@ -172,6 +188,13 @@ of this to play.*
   extracted to `%TEMP%\fsn_hd_text\`. The real system `opengl32.dll` is copied
   to the same folder under a different base name (Windows' loader does not
   allow loading two `opengl32.dll` with the same base name).
+- Startup notice: the engine's boot-logo controller (`MainFrame` global at exe
+  RVA `0xC71028` → object `+0x320`, state byte `+0x68`) is completed as soon as
+  it is ready (state `2 → 6`) from the proxy's GL draw hooks; the engine's own
+  completion handler then sets its "done" flag (`+0x6f`) and the boot sequence
+  continues without ever rendering the notice (state `3` is not entered). Guarded
+  by an in-memory exe signature check (RVAs `0x3C02A0` / `0x3C0840`) and
+  SEH-protected reads; independent of the text layer and window size.
 
 ### Validation (2560×1440)
 
@@ -188,6 +211,13 @@ text ROI (1472×65 px):
 Tested: 2560×1440 (`scale=auto`, k=4/3), forced k=2 path with `scale=2.0`
 (3840×2160 overlay, valid for 4K), advancing dialogue lines with new glyphs
 (`. , d u E v m`), 0 fallbacks.
+
+Boot notice skip (`[boot] skip_notice=1`, 2560×1440): the boot-logo controller
+goes `0 → 1 → 2 → (forced 6) → 0` with the done flag set ≈1.9 s after the first
+GL frame; state `3` (display) is never entered. With `skip_notice=0` the notice
+enters state `3` at ≈9.6 s and completes at ≈22.2 s (≈12.5 s longer). Verified
+with `[text] enabled=0` as well (the skip still works) and the prologue and
+native text afterwards are unchanged. The game's `.exe` was not modified.
 
 ### Build from source
 
@@ -209,6 +239,8 @@ Layout:
   GL driver from `%TEMP%`).
 - `src/hi_text.inc`: native text layer (runtime FreeType, memory font scan,
   glyph matching, hi-res atlas, `.ini` parser).
+- `src/boot_skip.inc`: startup-notice skip (boot-logo state shortcut, exe
+  signature check).
 - `src/gen_all.py`, `src/exports.json`, `src/embed.rc`: export/stub generation
   and FreeType resource embedding.
 - `third_party/freetype/`: `libfreetype.dll` (x64, 2.14.3) and FTL license.
@@ -219,8 +251,9 @@ Layout:
 
 Parche no oficial para *Fate/stay night REMASTERED* (Steam) que hace que el
 texto se vea nítido en resoluciones altas (1440p, 4K, etc.) en lugar de verse
-borroso por el escalado. No modifica el `.exe`, los archivos del juego, tus
-partidas guardadas ni los logros.
+borroso por el escalado, y que además salta el aviso que aparece al inicio del
+juego. No modifica el `.exe`, los archivos del juego, tus partidas guardadas ni
+los logros.
 
 El juego dibuja el texto a 1080p y luego estira toda la imagen a la ventana;
 por eso las letras pierden nitidez. Este parche hace que el **texto** se dibuje
@@ -228,6 +261,12 @@ a la resolución real de la ventana (por ejemplo 2560×1440 o 3840×2160),
 manteniendo el resto intacto. El texto nítido nativo está disponible para
 inglés/latino (la fuente US del juego); otros idiomas conservan el aspecto
 original (escalado) sin romper nada.
+
+Además, **salta la pantalla de aviso del inicio** (la de «esta obra es ficción /
+escenas gráficas / normas de grabación»), que dura unos 10 segundos y no se
+puede saltar con clic o teclado. Se activa por defecto y funciona a cualquier
+resolución; si prefieres verla, pon `skip_notice=0` en `fsn_patch.ini`. Si el
+juego se actualiza, esta función se desactiva sola y el aviso vuelve a salir.
 
 **Instalación (arrastrar y soltar):** descarga el ZIP de la release y
 descomprímelo. En Steam, clic derecho en el juego → *Administrar* → *Ver
@@ -242,7 +281,8 @@ por partida).
 **Configuración opcional:** no hace falta tocar nada; los valores por defecto
 funcionan para 1440p, 4K y cualquier ventana de más de 1920 px (`scale=auto`).
 Si quieres ajustar algo, edita `fsn_patch.ini`: `enabled` (activar/desactivar),
-`scale`, `sharpness` (nitidez de la escena), `lanczos`, `log`.
+`scale`, `sharpness` (nitidez de la escena), `lanczos`, `skip_notice` (1 = saltar
+el aviso del inicio, 0 = mostrarlo) y `log`.
 
 **Desinstalación:** ejecuta `uninstall.bat` en la carpeta del juego (borra
 `opengl32.dll`, `fsn_patch.ini`, logs y la caché temporal `%TEMP%\fsn_hd_text`;
