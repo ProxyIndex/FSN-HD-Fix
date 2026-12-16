@@ -38,6 +38,12 @@ This proxy:
 Tested with English/Latin text (US font). Japanese/Chinese use the scaled
 fallback (not native).
 
+![Original game vs FSN-HD-text text comparison at 2560×1440](docs/comparison.png)
+
+*Top: original game (1080p text layer bilinearly upscaled to 2560×1440). Bottom:
+FSN-HD-text (native 2560×1440 text). Same frame and dialogue line; the lower
+strip in each panel is a 2× pixel zoom of the same crop.*
+
 ## Requirements
 
 - Windows 10/11 x64.
@@ -141,12 +147,6 @@ Layout:
   embedded resource into the same folder.
 
 ## Validation (2560×1440)
-
-![Original game vs FSN-HD-text text comparison at 2560×1440](docs/comparison.png)
-
-*Top: original game (1080p text layer bilinearly upscaled to 2560×1440). Bottom:
-FSN-HD-text (native 2560×1440 text). Same frame and dialogue line; the lower
-strip in each panel is a 2× pixel zoom of the same crop.*
 
 Measured on real framebuffer `glReadPixels` with the prologue dialogue line,
 text ROI (1472×65 px):
