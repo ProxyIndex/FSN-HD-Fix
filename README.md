@@ -12,16 +12,16 @@ achievements.
 
 ## What it does
 
-The KirikiriZ/AGES engine of this game renders internally at 1920×1080 and
+The KirikiriZ/AGES engine renders internally at 1920×1080 and
 stretches the framebuffer to the window with bilinear filtering. That blurs the
 text (1.33× upscale at 2560×1440, 2× at 4K).
 
 This proxy:
 
-1. **Scene**: keeps the engine's 1920×1080 layout/render and upscales it in the
+1. Keeps the engine's 1920×1080 layout/render and upscales it in the
    final present pass to the window resolution with 5×5 Lanczos + configurable
    unsharp mask (GLSL).
-2. **Native text**: redirects the engine's text layer (FBO 3 / texture 14) to a
+2. Redirects the engine's text layer (FBO 3 / texture 14) to a
    window-sized FBO and, on every glyph draw, replaces the engine's 1024²
    FreeType atlas (40/44 px glyphs) with an atlas re-rasterized in real time at
    window scale using **FreeType** (same *autohint* mode as the engine). Vertex
