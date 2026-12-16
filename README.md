@@ -29,6 +29,8 @@ your window, while everything else keeps working exactly as before:
 - Returning to the title flow from the menu (**Back to Title**) no longer shows
   a glitched white/blue frame; the scene reloads normally with crisp native
   text.
+- The picture no longer jumps a couple of pixels when the "Scene loaded." label
+  fades out (the upscaler now matches the engine's own composite geometry).
 - It does not modify the game's `.exe`, saves, achievements or assets.
 
 Native sharp text is available for **English/Latin** text (the game's US font).
@@ -132,6 +134,15 @@ back to normal immediately. Saves, settings and achievements are untouched.
   auto-minimize on focus loss and keeps the fullscreen window composed so DWM
   does not flicker on focus changes (`keep_fullscreen=1` under `[display]`). Set
   it to `0` to get the original behaviour back.
+- **When the "Scene loaded." label disappears the picture jumps up a couple
+  of pixels.** Fixed: the engine composites a 16:9 canvas inside the window
+  (2560×1440 in a 2560×1441 fullscreen window) and samples the scene
+  texture from a slightly inset UV range. The engine draws that frame itself
+  while the toast is visible, then the patch's upscaler takes over when the
+  dialogue starts; the old shader stretched the full window and sampled from
+  UV 0, showing a ~2 px jump. The present shader now uses the engine's actual
+  present-quad position/UV ranges and the same canvas rectangle, so the switch
+  is seamless.
 - **After choosing Back to Title the screen turned white or blue with a black
   stripe.** Fixed: returning to the title flow makes the engine delete and
   recreate its FBOs/textures, and OpenGL recycles the freed texture names. The
@@ -256,6 +267,21 @@ of this to play.*
   luminance-alpha glyph atlas used on the title flow) was hijacked as the
   scene and stretched to the window — the white / blue-with-a-black-stripe
   glitch after Back to Title.
+- Present geometry / "Scene loaded." jump: the engine's final composite is a
+  triangle-strip batch drawn with a pixel-space MVP (for 2560×1441 fullscreen:
+  16:9 canvas at GL rows 0..1439, vertices y 1..1441), sampling the scene
+  texture at U [0, 1920/2048] × V [2/2048, 1080/2048] and the overlay at
+  V [0, 1080/2048], with GL scissor 0,0,2560,1440. While the "Scene loaded."
+  toast is visible the engine adds toast quads to that batch (`count=28` > 16),
+  so the proxy leaves the frame to the engine; once the toast disappears the
+  batch is `count=10` and the proxy's upscaler takes over. The old shader drew
+  a full-viewport triangle sampling V 0..1080/2048, 1 px taller and ~2 px
+  higher than the engine's output. `tryPresentDraw` now reads the canvas
+  rectangle and UV ranges from the engine's present vertex arrays (`POSITION` /
+  `TEXCOORD0`, 16:9 bottom-anchored fallback), keeps the engine scissor state
+  intact and discards fragments outside the canvas. Native and fallback
+  overlays use the same canvas mapping. Result: the scene before and after the
+  toast is registered at shift (0,0) px.
 
 ### Validation (2560×1440)
 
@@ -311,6 +337,18 @@ and every present intercept stayed on a 2048×2048 RGBA scene (`native=1`); no
 small luminance-alpha texture was intercepted. Final build:
 `dist\opengl32.dll` 1,864,704 bytes, SHA256
 `516647CA08D5BDDB50596B58BC43719CC08892C382665A04629156662E3E04EB`.
+
+Scene load / "Scene loaded." transition check (final build): after resuming the
+prologue, full-resolution frames captured while the toast is visible and after
+it disappears (dialogue visible) have a 0 px registration shift (best
+`(dy,dx)=(0,0)`, residual 0.33–0.50 from Lanczos/sharpening and the new text;
+before the fix the best shift was `(dy=-2, dx=0)`, residual 0.43). Screen row 0
+is the engine's untouched black row in both phases (mean 0.0). Two Back-to-Title
+→ Yes cycles repeated the 0-shift result; Windowed 2560×1440 and the
+`[text] enabled=0` fallback overlay render normally. Focus-loss re-check on the
+final build: 120 frames, 0 anomalies, max gap 31.8 ms, game stays visible.
+Final build: `dist\opengl32.dll` 1,866,752 bytes, SHA256
+`C744D9A753621B4F00FEC40F734D28F0E9571B8BC5D4AC3669339862CAD37C0F`.
 
 ### Build from source
 
@@ -376,6 +414,12 @@ También corrige el **glitch al volver al título** («Back to Title» desde el
 menú): antes podía verse una pantalla blanca o azul con una franja negra al
 recargarse la escena; ahora vuelve al flujo normal (aviso de reanudar el
 prólogo o texto del prólogo) con el texto nítido intacto.
+
+También corrige el pequeño salto de imagen (~2 px hacia arriba) que se veía al
+desaparecer la etiqueta «Scene loaded.»: el escalador del parche ahora usa la
+misma geometría y coordenadas UV que el composite original del juego, así que
+el cambio entre el fotograma dibujado por el motor y el del parche es
+imperceptible (desplazamiento 0 px).
 
 **Instalación (arrastrar y soltar):** descarga el ZIP de la release y
 descomprímelo. En Steam, clic derecho en el juego → *Administrar* → *Ver

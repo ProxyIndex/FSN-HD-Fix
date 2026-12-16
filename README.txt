@@ -20,6 +20,9 @@ WHAT IT DOES:
     [display] inside fsn_patch.ini for the original behaviour.
   - Back to Title fix: returning to the title flow no longer glitches with a
     white/blue frame; the scene reloads normally with native text intact.
+  - Scene transition polish: the picture no longer jumps a couple of pixels
+    when the "Scene loaded." label fades out (upscaler matches the engine's
+    own composite geometry).
 
 UNINSTALL:
   Run uninstall.bat (deletes opengl32.dll, fsn_patch.ini, debug logs and the

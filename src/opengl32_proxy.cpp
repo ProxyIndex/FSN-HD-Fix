@@ -562,7 +562,7 @@ static PFN_DrawArrays realDrawArraysPtr() {
     return p;
 }
 static GLuint g_prog = 0, g_vao = 0;
-static GLint g_uTex = -1, g_uTex2 = -1, g_uSub = -1, g_uSub2 = -1, g_uTexel = -1, g_uSharp = -1, g_uHas2 = -1, g_uNative2 = -1, g_uLanczos = -1;
+static GLint g_uTex = -1, g_uTex2 = -1, g_uSub = -1, g_uSub2 = -1, g_uTexel = -1, g_uTexel2 = -1, g_uSceneV = -1, g_uCanvas = -1, g_uVp = -1, g_uSharp = -1, g_uHas2 = -1, g_uNative2 = -1, g_uLanczos = -1;
 static bool g_shaderTried = false, g_shaderOk = false;
 static int g_presentCount = 0;
 
@@ -601,31 +601,39 @@ static bool ensurePresentShader() {
         " vUv = vec2(p.x, p.y); gl_Position = vec4(p*2.0-1.0, 0.0, 1.0); }\n";
     static const char* FS =
         "#version 140\n"
-        "uniform sampler2D uTex; uniform sampler2D uTex2; uniform vec2 uSub; uniform vec2 uSub2; uniform vec2 uTexel; uniform float uSharp; uniform float uHas2; uniform float uNative2; uniform float uLanczos;\n"
+        "uniform sampler2D uTex; uniform sampler2D uTex2; uniform vec2 uSub; uniform vec2 uSub2; uniform vec2 uTexel; uniform vec2 uTexel2; uniform vec2 uSceneV; uniform vec2 uCanvas; uniform vec2 uVp; uniform float uSharp; uniform float uHas2; uniform float uNative2; uniform float uLanczos;\n"
         "in vec2 vUv; out vec4 frag;\n"
         "float lanc(float x){ const float PI=3.14159265; if(abs(x)<1e-4) return 1.0;"
         " if(abs(x)>=3.0) return 0.0; float px=PI*x; float q=px/3.0; return (sin(px)*sin(q))/(px*q); }\n"
-        "vec4 recon(sampler2D t, vec2 center, vec2 f, vec2 ipos){\n"
+        "vec4 recon(sampler2D t, vec2 center, vec2 f, vec2 ipos, vec2 texel){\n"
         " vec4 sum = vec4(0.0); float wsum = 0.0;\n"
         " for(int y=-2;y<=2;y++) for(int x=-2;x<=2;x++){\n"
         "   vec2 off = vec2(float(x),float(y))-f;\n"
         "   float wgt = lanc(off.x)*lanc(off.y);\n"
-        "   sum += texture(t,(ipos+vec2(float(x),float(y)))*uTexel)*wgt; wsum += wgt;\n"
+        "   sum += texture(t,(ipos+vec2(float(x),float(y)))*texel)*wgt; wsum += wgt;\n"
         " }\n"
         " return sum/max(wsum,1e-6);\n"
         "}\n"
         "void main(){\n"
-        " vec2 uv = vUv*uSub;\n"
+        " float cx = (gl_FragCoord.x - uVp.x) / max(uVp.y - uVp.x, 1.0);\n"
+        " float cy = (gl_FragCoord.y - uCanvas.x) / max(uCanvas.y - uCanvas.x, 1.0);\n"
+        " if (cx < 0.0 || cx > 1.0 || cy < 0.0 || cy > 1.0) discard;\n"
+        " vec2 cuv = vec2(cx, cy);\n"
+        " vec2 uv = vec2(uSub.x + cuv.x * uSub.y, uSceneV.x + cuv.y * uSceneV.y);\n"
         " vec2 center = uv/uTexel;\n"
         " vec2 f = fract(center)-0.5;\n"
         " vec2 ipos = floor(center)+0.5;\n"
-        " vec4 scene = (uLanczos > 0.5) ? recon(uTex, center, f, ipos) : texture(uTex, uv);\n"
+        " vec4 scene = (uLanczos > 0.5) ? recon(uTex, center, f, ipos, uTexel) : texture(uTex, uv);\n"
         " vec4 rawS = texture(uTex, uv);\n"
         " vec3 base = clamp(scene.rgb + (scene.rgb - rawS.rgb)*uSharp, 0.0, 1.0);\n"
         " if (uHas2 > 0.5) {\n"
         "   vec4 ov;\n"
-        "   if (uNative2 > 0.5) { ov = texture(uTex2, vUv*uSub2); }\n"
-        "   else { ov = (uLanczos > 0.5) ? recon(uTex2, center, f, ipos) : texture(uTex2, vUv*uSub); }\n"
+        "   vec2 uv2 = vec2(cuv.x * uSub2.x, cuv.y * uSub2.y);\n"
+        "   if (uNative2 > 0.5) { ov = texture(uTex2, uv2); }\n"
+        "   else {\n"
+        "     vec2 c2 = uv2/uTexel2; vec2 f2 = fract(c2)-0.5; vec2 ip2 = floor(c2)+0.5;\n"
+        "     ov = (uLanczos > 0.5) ? recon(uTex2, c2, f2, ip2, uTexel2) : texture(uTex2, uv2);\n"
+        "   }\n"
         "   float a = clamp(ov.a, 0.0, 1.0);\n"
         "   vec3 ovc = clamp(ov.rgb, 0.0, 1.0);\n"
         "   base = mix(base, ovc, a);\n"
@@ -676,11 +684,16 @@ static bool ensurePresentShader() {
     g_uSub = pGetUL(prog, "uSub");
     g_uSub2 = pGetUL(prog, "uSub2");
     g_uTexel = pGetUL(prog, "uTexel");
+    g_uTexel2 = pGetUL(prog, "uTexel2");
+    g_uSceneV = pGetUL(prog, "uSceneV");
+    g_uCanvas = pGetUL(prog, "uCanvas");
+    g_uVp = pGetUL(prog, "uVp");
     g_uSharp = pGetUL(prog, "uSharp");
     g_uHas2 = pGetUL(prog, "uHas2");
     g_uNative2 = pGetUL(prog, "uNative2");
     g_uLanczos = pGetUL(prog, "uLanczos");
-    logf("present: shader ready prog=%u vao=%u uTex=%d uTex2=%d uSub=%d uTexel=%d uSharp=%d uHas2=%d", prog, g_vao, g_uTex, g_uTex2, g_uSub, g_uTexel, g_uSharp, g_uHas2);
+    logf("present: shader ready prog=%u vao=%u uTex=%d uTex2=%d uSub=%d uSub2=%d uTexel=%d uTexel2=%d uSceneV=%d uCanvas=%d uVp=%d uSharp=%d uHas2=%d uNative2=%d uLanczos=%d",
+         prog, g_vao, g_uTex, g_uTex2, g_uSub, g_uSub2, g_uTexel, g_uTexel2, g_uSceneV, g_uCanvas, g_uVp, g_uSharp, g_uHas2, g_uNative2, g_uLanczos);
     g_shaderOk = true;
     return true;
 }
@@ -989,29 +1002,92 @@ static bool tryPresentDraw(GLenum mode, GLint first, GLsizei count) {
         dumpFF(tg);
     }
 
-    unsigned char wasBlend = glIsEnabled(0x0BE2), wasDepth = glIsEnabled(0x0B71), wasScissor = glIsEnabled(0x0C11);
+    unsigned char wasBlend = glIsEnabled(0x0BE2), wasDepth = glIsEnabled(0x0B71);
     auto sz = g_texSize.find(t0);
     int sw = sz != g_texSize.end() ? sz->second.first : 2048;
     int sh = sz != g_texSize.end() ? sz->second.second : 2048;
     bool nativeOverlay = (g_hiOverlayTex != 0 && g_hiEnabled && t1 != 0 && t1 == g_engineTextTex);
+    int sw2 = sw, sh2 = sh;
+    if (has2 && t1) { auto sz2 = g_texSize.find(t1); if (sz2 != g_texSize.end()) { sw2 = sz2->second.first; sh2 = sz2->second.second; } }
+
+    // Match the engine's own final-composite geometry: the engine renders a
+    // 16:9 canvas inside the viewport (for example 2560x1440 at GL rows 0..1439
+    // of a 2560x1441 fullscreen window; the 1 px row above stays untouched) and
+    // samples the scene from texel rows 2..1080 of the 2048x2048 scene texture.
+    // Read the actual pos/UV ranges from the engine's present vertex arrays so
+    // our replacement lands on exactly the same pixels (no jump when the engine
+    // draws the toast batch itself and our shader draws the next frame).
+    GLint vpNow[4] = {0, 0, (GLint)g_lastVp[2], (GLint)g_lastVp[3]};
+    glGetIntegerv(0x0BA2, vpNow);
+    float vpW = vpNow[2] > 0 ? (float)vpNow[2] : 1920.0f;
+    float vpH = vpNow[3] > 0 ? (float)vpNow[3] : 1080.0f;
+    float canL = 0.0f, canR = vpW, canB = 0.0f, canT = floorf(vpW * 9.0f / 16.0f + 0.5f);
+    if (canT > vpH) canT = vpH;
+    float u0 = 0.0f, u1s = 1920.0f / (float)sw, v0 = 2.0f / (float)sh, v1s = 1080.0f / (float)sh;
+    float u20 = 0.0f, u21s = 1920.0f / (float)sw2, v20s = 0.0f, v21s = 1080.0f / (float)sh2;
+    bool gotGeo = false;
+    if (g_vap[0].ptr && g_vap[0].type == 0x1406 && g_vap[0].size >= 2 && g_vap[0].stride >= 8 && g_vap[0].stride <= 256 && (size_t)g_vap[0].ptr > 0x10000u) {
+        float xmin = 1e30f, xmax = -1e30f, ymin = 1e30f, ymax = -1e30f;
+        for (int i = 0; i < 4; i++) {
+            const float* p = (const float*)((const char*)g_vap[0].ptr + (size_t)i * (size_t)g_vap[0].stride);
+            if (p[0] < xmin) xmin = p[0];
+            if (p[0] > xmax) xmax = p[0];
+            if (p[1] < ymin) ymin = p[1];
+            if (p[1] > ymax) ymax = p[1];
+        }
+        if (xmax > xmin + 16.0f && ymax > ymin + 16.0f && xmax <= vpW + 8.0f && xmin >= -8.0f && ymax <= vpH + 8.0f && ymin >= -8.0f) {
+            canL = xmin < 0.0f ? 0.0f : xmin;
+            canR = xmax > vpW ? vpW : xmax;
+            canB = (vpH - ymax) < 0.0f ? 0.0f : (vpH - ymax);
+            canT = (vpH - ymin) > vpH ? vpH : (vpH - ymin);
+            gotGeo = (canR - canL > 16.0f && canT - canB > 16.0f);
+        }
+    }
+    if (g_vap[2].ptr && g_vap[2].type == 0x1406 && g_vap[2].size >= 2 && g_vap[2].stride >= 8 && g_vap[2].stride <= 256 && (size_t)g_vap[2].ptr > 0x10000u) {
+        float a0 = 1e30f, a1 = -1e30f, b0 = 1e30f, b1 = -1e30f;
+        for (int i = 0; i < 4; i++) {
+            const float* p = (const float*)((const char*)g_vap[2].ptr + (size_t)i * (size_t)g_vap[2].stride);
+            if (p[0] < a0) a0 = p[0];
+            if (p[0] > a1) a1 = p[0];
+            if (p[1] < b0) b0 = p[1];
+            if (p[1] > b1) b1 = p[1];
+        }
+        if (a1 > a0 && b1 > b0 && a0 >= -0.01f && b0 >= -0.01f && a1 <= 1.0f && b1 <= 1.0f) { u0 = a0; u1s = a1; v0 = b0; v1s = b1; }
+        if (count >= 10) {
+            float c0 = 1e30f, c1 = -1e30f, d0 = 1e30f, d1 = -1e30f;
+            for (int i = 6; i < 10; i++) {
+                const float* p = (const float*)((const char*)g_vap[2].ptr + (size_t)i * (size_t)g_vap[2].stride);
+                if (p[0] < c0) c0 = p[0];
+                if (p[0] > c1) c1 = p[0];
+                if (p[1] < d0) d0 = p[1];
+                if (p[1] > d1) d1 = p[1];
+            }
+            if (c1 > c0 && d1 > d0 && c0 >= -0.01f && d0 >= -0.01f && c1 <= 1.0f && d1 <= 1.0f) { u20 = c0; u21s = c1; v20s = d0; v21s = d1; }
+        }
+    }
+    (void)gotGeo;
 
     pUse(g_prog);
     pActiveTex(0x84C0);
     glBindTexture(0x0DE1, t0);
-    float subX = 1920.0f / (float)sw, subY = 1080.0f / (float)sh;
     pU1i(g_uTex, 0);
     pU1i(g_uTex2, 1);
     pU1f(g_uHas2, has2 ? 1.0f : 0.0f);
-    pU2f(g_uSub, subX, subY);
-    pU2f(g_uSub2, nativeOverlay ? 1.0f : subX, nativeOverlay ? 1.0f : subY);
+    pU2f(g_uSub, u0, u1s - u0);
+    pU2f(g_uSceneV, v0, v1s - v0);
+    pU2f(g_uSub2, nativeOverlay ? 1.0f : (u21s - u20), nativeOverlay ? 1.0f : (v21s - v20s));
+    pU2f(g_uCanvas, canB, canT);
+    pU2f(g_uVp, canL, canR);
     pU2f(g_uTexel, 1.0f / (float)sw, 1.0f / (float)sh);
+    pU2f(g_uTexel2, nativeOverlay ? 1.0f / (float)(g_hiFbW > 0 ? g_hiFbW : sw) : 1.0f / (float)sw2,
+                    nativeOverlay ? 1.0f / (float)(g_hiFbH > 0 ? g_hiFbH : sh) : 1.0f / (float)sh2);
     pU1f(g_uSharp, g_hiCfg.sharpness);
     pU1f(g_uNative2, nativeOverlay ? 1.0f : 0.0f);
     pU1f(g_uLanczos, g_hiCfg.lanczos ? 1.0f : 0.0f);
     pActiveTex(0x84C1);
     glBindTexture(0x0DE1, nativeOverlay ? g_hiOverlayTex : (has2 ? t1 : 0));
     pBindVAO(g_vao);
-    glDisable(0x0BE2); glDisable(0x0B71); glDisable(0x0C11);
+    glDisable(0x0BE2); glDisable(0x0B71);
     real(0x0004, 0, 3);
     if (g_log && (g_presentCount == 1500 || g_presentCount == 3000)) {
         typedef void (WINAPI* PFN_READPIX)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*);
@@ -1059,7 +1135,6 @@ static bool tryPresentDraw(GLenum mode, GLint first, GLsizei count) {
     }
     if (wasBlend) glEnable(0x0BE2); else glDisable(0x0BE2);
     if (wasDepth) glEnable(0x0B71); else glDisable(0x0B71);
-    if (wasScissor) glEnable(0x0C11); else glDisable(0x0C11);
     // restore bindings on units 0..3 and active unit/program/vao
     for (int u = 0; u < 4; u++) { pActiveTex((GLenum)(0x84C0 + u)); glBindTexture(0x0DE1, (GLuint)bindings[u]); }
     pActiveTex((GLenum)oldActive);
