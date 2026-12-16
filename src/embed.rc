@@ -1,0 +1,3 @@
+// Embeds the FreeType DLL as RCDATA resource id 101 in opengl32.dll.
+// Run rc from the repository root (path below is relative to the repository root).
+101 RCDATA "third_party\\freetype\\libfreetype.dll"

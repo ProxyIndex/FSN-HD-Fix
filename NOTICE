@@ -1,0 +1,16 @@
+NOTICE / Third-party software
+=============================
+
+This project includes / links with FreeType:
+
+  Portions of this software are copyright (c) 1996-2026 The FreeType Project
+  (https://freetype.org). All rights reserved.
+
+FreeType is distributed under the FreeType Project License (FTL), included in
+third_party/freetype/FTL.TXT. The prebuilt Windows x64 libfreetype.dll embedded
+in opengl32.dll comes from the freetype-py 2.5.1 wheel (FreeType 2.14.3) and is
+redistributed under the same FTL terms.
+
+No game files, game code, fonts, decryption keys or assets are included in this
+repository or its releases. The game font is located at runtime in the user's
+own running game process.
