@@ -358,6 +358,7 @@ static void WINAPI w_BlendFuncSeparate(GLenum sr, GLenum dr, GLenum sa, GLenum d
 
 #include "hi_text.inc"
 #include "boot_skip.inc"
+#include "display_fix.inc"
 
 // ---------- hooked static exports ----------
 extern "C" {
@@ -389,6 +390,7 @@ __declspec(dllexport) void WINAPI glTexParameteri(GLenum target, GLenum pname, G
     real(target, pname, param);
 }
 __declspec(dllexport) void WINAPI glViewport(GLint x, GLint y, GLsizei w, GLsizei h) {
+    displayFixTick();
     bootSkipTick();
     logViewport(x, y, w, h);
     logSite1("Viewport");
@@ -1513,10 +1515,10 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
             std::string logPath = dir + "\\fsn_gl_trace.log";
             g_slog = fopen((dir + "\\fsn_shaders.log").c_str(), "w");
             g_log = fopen(logPath.c_str(), "a");
-            if (g_log) logf("=== fsn hd-text proxy attached pid=%u real=%p cfg: enabled=%d scale=%s sizes=%zu lanczos=%d sharp=%.2f skip_notice=%d ===",
+            if (g_log) logf("=== fsn hd-text proxy attached pid=%u real=%p cfg: enabled=%d scale=%s sizes=%zu lanczos=%d sharp=%.2f skip_notice=%d keep_fullscreen=%d ===",
                             (unsigned)GetCurrentProcessId(), (void*)g_real, (int)g_hiCfg.enabled,
                             g_hiCfg.scaleAuto ? "auto" : "fixed", g_hiCfg.sizes.size(), (int)g_hiCfg.lanczos, (double)g_hiCfg.sharpness,
-                            (int)g_hiCfg.skipNotice);
+                            (int)g_hiCfg.skipNotice, (int)g_hiCfg.keepFullscreen);
         }
     } else if (reason == DLL_PROCESS_DETACH) {
         if (g_log) { logf("=== detach flushcount=%lld", g_flushCount); fclose(g_log); g_log = nullptr; }

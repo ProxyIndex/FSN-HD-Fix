@@ -23,7 +23,7 @@ if not exist dist mkdir dist
 python src\gen_all.py build || goto :fail
 rc /nologo /fo build\embed.res src\embed.rc || goto :fail
 ml64 /nologo /c /Fo build\stubs.obj build\stubs.asm || goto :fail
-cl /nologo /LD /O2 /EHsc /W3 /D_CRT_SECURE_NO_WARNINGS /I build src\opengl32_proxy.cpp build\stubs.obj build\embed.res /link /DEF:build\opengl32_proxy.def /OUT:build\opengl32.dll || goto :fail
+cl /nologo /LD /O2 /EHsc /W3 /D_CRT_SECURE_NO_WARNINGS /I build src\opengl32_proxy.cpp build\stubs.obj build\embed.res /link /DEF:build\opengl32_proxy.def /OUT:build\opengl32.dll user32.lib || goto :fail
 
 copy /y build\opengl32.dll dist\opengl32.dll >nul
 if not exist dist\fsn_patch.ini copy /y fsn_patch.ini dist\fsn_patch.ini >nul

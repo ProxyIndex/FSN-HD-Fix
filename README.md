@@ -22,6 +22,10 @@ your window, while everything else keeps working exactly as before:
 - It skips the startup notice screen (the "work of fiction / graphic scenes /
   recording" warning shown every time the game launches), saving about ten
   seconds per launch. This can be turned off in `fsn_patch.ini`.
+- In **Fullscreen**, the game no longer minimizes or hides itself when it loses
+  focus: you can use the second monitor, Alt+Tab or Win+Shift+S screenshots
+  normally (it behaves like borderless fullscreen). This can be turned off in
+  `fsn_patch.ini`.
 - It does not modify the game's `.exe`, saves, achievements or assets.
 
 Native sharp text is available for **English/Latin** text (the game's US font).
@@ -82,6 +86,9 @@ sharpness=0.60          ; 0 = off ... higher = crisper scene (0.4 – 0.9 typica
 [boot]
 skip_notice=1           ; 1 = skip the startup notice screen, 0 = show it normally
 
+[display]
+keep_fullscreen=1       ; 1 = Fullscreen stays visible when losing focus, 0 = original
+
 [debug]
 log=0                   ; 1 = write diagnostic logs (only if asked to report a bug)
 ```
@@ -117,6 +124,14 @@ back to normal immediately. Saves, settings and achievements are untouched.
 - **The startup notice / warning no longer appears.** That is intended: the
   patch skips it by default. To see it again, set `skip_notice=0` under `[boot]`
   in `fsn_patch.ini`.
+- **In Fullscreen the game hides/minimizes or flickers when I use the second
+  monitor or Win+Shift+S.** Fixed by default: the patch disables the game's
+  auto-minimize on focus loss and keeps the fullscreen window composed so DWM
+  does not flicker on focus changes (`keep_fullscreen=1` under `[display]`). Set
+  it to `0` to get the original behaviour back.
+- **In Fullscreen, Display Resolution shows `-`.** That is the game's own
+  design: in Fullscreen it uses the desktop resolution and that row is disabled.
+  Switch Display Mode to Windowed to choose a resolution (e.g. 2560×1440).
 - **The game does not start or crashes.** Remove `opengl32.dll` from the game
   folder to go back to normal. If you can, re-add it with `[debug] log=1` in
   `fsn_patch.ini` and open an issue with the log and your Windows/GPU details.
@@ -138,6 +153,10 @@ back to normal immediately. Saves, settings and achievements are untouched.
 - The startup-notice skip is matched to the current Steam build of the game. If
   the game is updated, it turns itself off automatically (the notice is shown
   again) while the rest of the patch keeps working.
+- The Fullscreen focus fix is also matched to the current Steam build (one
+  embedded GLFW instruction patched in memory after a signature check). If the
+  game is updated it disables itself and Fullscreen returns to the original
+  minimize-on-focus-loss behaviour.
 - Tested on Windows 10/11 x64 with an NVIDIA GPU at 2560×1440. Other sizes are
   handled automatically (`scale=auto`); please report any issue.
 
@@ -199,6 +218,20 @@ of this to play.*
   background never stays on screen. Guarded
   by an in-memory exe signature check (RVAs `0x3C02A0` / `0x3C0840`) and
   SEH-protected reads; independent of the text layer and window size.
+- Fullscreen focus loss: the statically linked GLFW window procedure minimizes a
+  fullscreen window on `WM_KILLFOCUS` (`ShowWindow(hwnd, SW_MINIMIZE)` at exe
+  RVA `0x4810BA`). After an in-memory signature check of the surrounding code,
+  the patch changes the conditional jump at RVA `0x4810A6` (`74 18` → `EB 18`)
+  so that path is skipped: losing focus no longer minimizes the window. Applied
+  lazily from the first GL call (the exe unpacks its code after `DllMain`); in
+  memory only, 1 byte. In addition, when the engine's fullscreen window matches
+  the monitor rect exactly, the patch makes it 1 px taller than the monitor (the
+  extra row is off-screen). A window covering the monitor exactly is promoted by
+  DWM to fullscreen direct flip; on focus loss DWM falls back to normal
+  composition, which shows up as a brief screen flicker. With the 1 px overflow
+  the window stays composed all the time (like Windowed mode), so losing focus
+  and Win+Shift+S do not flicker. The check runs every 200 ms from the GL hook
+  and re-applies the size if the engine resets it.
 
 ### Validation (2560×1440)
 
@@ -227,6 +260,20 @@ at ≈9.7 s and finishes naturally at ≈22.2 s (unchanged). Also verified with
 `[text] enabled=0` and the prologue + native text afterwards. The game's `.exe`
 was not modified.
 
+Fullscreen focus fix (`[display] keep_fullscreen=1`, 2560×1440, game started in
+Fullscreen): the engine's 2560×1440 fullscreen window is resized to 2560×1441
+(the extra 1 px row is off-screen) and stays composed: screen grabs while
+focused return the game content (without the fix they return black because of
+DWM direct flip), and a ~48 fps screen-capture loop around a click on the second
+monitor shows 0 anomalies / max frame gap 33 ms with steady content (without
+the fix: ~150–800 ms capture stall and black→composed transition, which is the
+visible flicker). Foreground moves to the other monitor while the game stays
+visible (`IsIconic=false`, same rect). Win+Shift+S opens the Windows snipping
+overlay over the game without minimizing or flickering it; refocus works. With
+`keep_fullscreen=0` the same click minimizes the game (`IsIconic=true`, window
+at (-32000,-32000)), the window stays 2560×1440 and the log has no `displayfix`
+lines: original behaviour.
+
 ### Build from source
 
 Requirements: Windows x64, Visual Studio Build Tools (MSVC x64, `rc.exe`,
@@ -249,6 +296,8 @@ Layout:
   glyph matching, hi-res atlas, `.ini` parser).
 - `src/boot_skip.inc`: startup-notice skip (boot-logo state shortcut, exe
   signature check).
+- `src/display_fix.inc`: Fullscreen focus fix (skips GLFW's auto-minimize on
+  `WM_KILLFOCUS`, exe signature check).
 - `src/gen_all.py`, `src/exports.json`, `src/embed.rc`: export/stub generation
   and FreeType resource embedding.
 - `third_party/freetype/`: `libfreetype.dll` (x64, 2.14.3) and FTL license.
@@ -276,6 +325,15 @@ puede saltar con clic o teclado. Se activa por defecto y funciona a cualquier
 resolución; si prefieres verla, pon `skip_notice=0` en `fsn_patch.ini`. Si el
 juego se actualiza, esta función se desactiva sola y el aviso vuelve a salir.
 
+También corrige el **modo Fullscreen**: el juego ya no se minimiza ni se oculta
+al perder el foco (al usar el segundo monitor, Alt+Tab o la captura de pantalla
+Win+Shift+S), comportándose como pantalla completa sin bordes. Se activa por
+defecto (`keep_fullscreen=1` en `fsn_patch.ini`); con `keep_fullscreen=0`
+vuelve el comportamiento original. Nota: en Fullscreen la fila «Display
+Resolution» del menú muestra `-` de forma intencionada (el juego usa la
+resolución del escritorio y esa opción está desactivada en ese modo); para
+elegir resolución, usa el modo Windowed.
+
 **Instalación (arrastrar y soltar):** descarga el ZIP de la release y
 descomprímelo. En Steam, clic derecho en el juego → *Administrar* → *Ver
 archivos locales* (normalmente `...\Steam\steamapps\common\Blade\`). Copia
@@ -290,7 +348,8 @@ por partida).
 funcionan para 1440p, 4K y cualquier ventana de más de 1920 px (`scale=auto`).
 Si quieres ajustar algo, edita `fsn_patch.ini`: `enabled` (activar/desactivar),
 `scale`, `sharpness` (nitidez de la escena), `lanczos`, `skip_notice` (1 = saltar
-el aviso del inicio, 0 = mostrarlo) y `log`.
+el aviso del inicio, 0 = mostrarlo), `keep_fullscreen` (1 = mantener Fullscreen
+visible al perder el foco, 0 = comportamiento original) y `log`.
 
 **Desinstalación:** ejecuta `uninstall.bat` en la carpeta del juego (borra
 `opengl32.dll`, `fsn_patch.ini`, logs y la caché temporal `%TEMP%\fsn_hd_text`;

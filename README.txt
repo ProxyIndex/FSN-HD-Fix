@@ -14,6 +14,10 @@ WHAT IT DOES:
   - Skips the startup notice/warning screen (fiction / content notice shown when
     the game launches). Enabled by default; set skip_notice=0 in [boot] inside
     fsn_patch.ini to see the notice again.
+  - Fullscreen fix: in Fullscreen mode the game stays visible and flicker-free
+    when it loses focus (second monitor, Alt+Tab, Win+Shift+S snip overlay)
+    instead of minimizing itself. Enabled by default; set keep_fullscreen=0 in
+    [display] inside fsn_patch.ini for the original behaviour.
 
 UNINSTALL:
   Run uninstall.bat (deletes opengl32.dll, fsn_patch.ini, debug logs and the
@@ -24,8 +28,11 @@ NOTES:
   - No game files, saves or Steam data are modified. Saves/achievements intact.
   - Native text is provided for the English/Latin US font; other languages use a
     scaled fallback that keeps the correct layout.
+  - In Fullscreen the game shows "-" on the Display Resolution row (the game uses
+    the desktop resolution and disables that row in Fullscreen); switch to
+    Windowed to pick a resolution.
   - fsn_patch.ini is optional; defaults are used when missing (scale=auto,
-    sharpness=0.60, sizes=44,40,38,20,18, skip_notice=1).
+    sharpness=0.60, sizes=44,40,38,20,18, skip_notice=1, keep_fullscreen=1).
   - Code: MIT license. Embedded FreeType: FreeType Project License (see NOTICE /
     third_party/freetype/FTL.TXT in the repository).
   - Unofficial fan project, not affiliated with TYPE-MOON / Aniplex / Nitroplus / Steam.
