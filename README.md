@@ -13,8 +13,8 @@ achievements.
 ## What it does
 
 The KirikiriZ/AGES engine renders internally at 1920×1080 and
-stretches the framebuffer to the window with bilinear filtering. That blurs the
-text (1.33× upscale at 2560×1440, 2× at 4K).
+stretches the framebuffer to the window with bilinear filtering. This blurs the
+text at higher resolutions. (1.33× upscale at 2560×1440, 2× at 4K).
 
 This proxy:
 
