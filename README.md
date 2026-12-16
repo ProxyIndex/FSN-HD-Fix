@@ -2,103 +2,197 @@
 
 > **AI disclaimer / Aviso de IA:** This patch (code, tests and documentation) was created 100% with AI. / Este parche (código, pruebas y documentación) fue creado 100% con IA.
 
-Unofficial patch that makes *Fate/stay night REMASTERED* render text at the
-real window resolution (1440p, 4K, etc.) instead of rasterizing it at 1080p and
-upscaling it. It does not modify the `.exe`, the game assets, saves or
-achievements.
+Unofficial patch that makes the text of *Fate/stay night REMASTERED* look crisp
+at high resolutions (1440p, 4K, etc.) instead of blurry/upscaled. It does not
+modify the game's `.exe`, its assets, your saves or your achievements.
 
 > **English / Español**: main documentation in English; a Spanish summary is at
 > the end of this file.
 
 ## What it does
 
-The KirikiriZ/AGES engine renders internally at 1920×1080 and
-stretches the framebuffer to the window with bilinear filtering. This blurs the
-text at higher resolutions. (1.33× upscale at 2560×1440, 2× at 4K).
+The game always draws the text at 1080p and then stretches the whole picture to
+your window. At 1440p or 4K that blurring is visible on the letters.
 
-This proxy:
+This patch makes the game draw the **text itself** at the real resolution of
+your window, while everything else keeps working exactly as before:
 
-1. Keeps the engine's 1920×1080 layout/render and upscales it in the
-   final present pass to the window resolution with 5×5 Lanczos + configurable
-   unsharp mask (GLSL).
-2. Redirects the engine's text layer (FBO 3 / texture 14) to a
-   window-sized FBO and, on every glyph draw, replaces the engine's 1024²
-   FreeType atlas (40/44 px glyphs) with an atlas re-rasterized in real time at
-   window scale using **FreeType** (same *autohint* mode as the engine). Vertex
-   UVs are rewritten on the fly; the engine's geometry/layout is untouched.
-3. **Font**: no font is distributed. FreeType is embedded in `opengl32.dll`
-   (FTL license) and the proxy locates the `Helvetica Neue World / Roman` OTF
-   that the game itself already has loaded in memory (or, as a fallback, a file
-   configured in `fsn_patch.ini` or placed in `fsn_fonts\`).
-4. **Fallbacks**: if a glyph does not match (other languages/fonts), the
-   original cell is bilinearly upscaled while keeping the layout. If the window
-   is ≤1920 px wide, native text is disabled and only the Lanczos present pass
-   remains.
+- Text comes out sharp at 2560×1440, 3840×2160 (4K), 3200×1800, etc.
+- The layout, the story, the menus, the backgrounds and the transitions stay
+  the same.
+- It works automatically for any window wider than 1920 px; no setup needed.
+- It does not modify the game's `.exe`, saves, achievements or assets.
 
-Tested with English/Latin text (US font). Japanese/Chinese use the scaled
-fallback (not native).
+Native sharp text is available for **English/Latin** text (the game's US font).
+Other languages (Japanese/Chinese) keep the original look, just slightly
+scaled; nothing breaks.
 
 ![Original game vs FSN-HD-text text comparison at 2560×1440](docs/comparison.png)
 
-*Top: original game (1080p text layer bilinearly upscaled to 2560×1440). Bottom:
-FSN-HD-text (native 2560×1440 text). Same frame and dialogue line; the lower
-strip in each panel is a 2× pixel zoom of the same crop.*
+*Top: original game (text drawn at 1080p and stretched to 2560×1440). Bottom:
+FSN-HD-text (text drawn natively at 2560×1440). Same frame and dialogue line;
+the lower strip in each panel is a 4× pixel zoom of “lightning —”.*
 
 ## Requirements
 
-- Windows 10/11 x64.
-- *Fate/stay night REMASTERED* from Steam (app `2396980`).
-- Window/fullscreen width **greater than 1920 px** for the native text path
-  (2560×1440, 3840×2160, 3200×1800, ...). Scale is automatic:
-  `window_width / 1920`.
+- Windows 10 or Windows 11 (64-bit).
+- *Fate/stay night REMASTERED* from Steam.
+- A window/fullscreen **wider than 1920 px** to enjoy sharp text (2560×1440,
+  3840×2160, 3200×1800, ...). At 1920×1080 or lower the game already looks the
+  same, so the patch simply disables itself.
+- Nothing else to install: no Python, no extra DLLs, no font extraction.
 
 ## Installation (drag and drop)
 
-1. Download the release and extract it.
-2. Copy these files into the game folder
-   (`...\Steam\steamapps\common\Blade\`):
-   - **`opengl32.dll`** (required; the full patch with embedded FreeType)
-   - `fsn_patch.ini` (optional; defaults are used if missing)
-   - `uninstall.bat` (optional; double-click to uninstall)
-3. Launch the game. No Python, no `opengl32s.dll`, no font extraction needed.
+1. Download the release ZIP and extract it anywhere.
+2. Open your game folder. In Steam: right-click **Fate/stay night REMASTERED**
+   → **Manage** → **Browse local files** (usually
+   `...\Steam\steamapps\common\Blade\`).
+3. Copy these files from the extracted ZIP into that folder:
+   - **`opengl32.dll`** — required. This is the whole patch.
+   - `fsn_patch.ini` — optional. Only needed if you want to change settings.
+   - `uninstall.bat` — optional. Lets you remove the patch with a double-click.
+4. Start the game in fullscreen (or a window) at 2560×1440, 4K, etc. That's it.
 
-## Configuration (`fsn_patch.ini`)
+> The very first time text appears, the game may pause for about one second
+> while the patch looks for the game's font. This is normal and happens only
+> once per launch.
 
-All keys are optional. Full commented example in [`fsn_patch.ini`](fsn_patch.ini):
+## Configuration (optional)
+
+You do **not** need to edit anything: the defaults work for 1440p, 4K and any
+other window wider than 1920 px. If you want to tweak it, edit
+[`fsn_patch.ini`](fsn_patch.ini) (it lives next to `opengl32.dll`).
+
+Common things you may want to change:
 
 ```ini
 [text]
-enabled=1
-scale=auto              ; auto = window_width/1920; or fixed (e.g. 2.0)
-sizes=44,40,38,20,18    ; engine base text sizes (KAGTextConfig US)
-;font=fsn_fonts\HelveticaNeueWorld-55Roman.otf   ; optional (else auto-detected in memory)
-;char_ranges=0x20-0x24F,0x2000-0x206F,...
+enabled=1               ; 1 = on, 0 = turn the patch off (cosmetic scaling only)
+scale=auto              ; auto = window width / 1920 (1440p -> 1.33, 4K -> 2.0)
 
 [present]
-lanczos=1               ; 1 = 5x5 Lanczos + sharpen for the scene, 0 = bilinear
-sharpness=0.60
+lanczos=1               ; 1 = smoother scene upscaling + sharpening, 0 = basic
+sharpness=0.60          ; 0 = off ... higher = crisper scene (0.4 – 0.9 typical)
 
 [debug]
-log=0                   ; 1 = writes fsn_gl_trace.log / fsn_shaders.log
+log=0                   ; 1 = write diagnostic logs (only if asked to report a bug)
 ```
 
-Hot resolution changes: the proxy recreates the overlay FBO and the hi-res
-atlas automatically.
+Advanced keys (`sizes`, `font`, `char_ranges`) are explained with comments
+inside [`fsn_patch.ini`](fsn_patch.ini).
 
 ## Uninstall
 
-- **Automatic**: run `uninstall.bat` (in the game folder). It deletes
-  `opengl32.dll`, `fsn_patch.ini`, debug logs and the `%TEMP%\fsn_hd_text`
-  cache; afterwards you can delete `uninstall.bat` too.
-- **Manual**: close the game and delete `opengl32.dll` (and `fsn_patch.ini` if
-  you added it) from `...\common\Blade`. Optionally delete
-  `%TEMP%\fsn_hd_text`.
+- **Easy way**: double-click `uninstall.bat` inside the game folder (if you
+  copied it there). It removes `opengl32.dll`, `fsn_patch.ini`, debug logs and
+  the temporary cache, and tells you when it is done. Then delete
+  `uninstall.bat` too.
+- **Manual way**: close the game and delete `opengl32.dll` (and
+  `fsn_patch.ini` if you copied it) from the game folder. You can also delete
+  the folder `%TEMP%\fsn_hd_text` to remove the temporary cache.
 
-The `.exe` and the rest of the game files are never touched: once the proxy is
-removed the game uses the system `opengl32.dll` again. Saves, settings and
-achievements are left intact.
+That's all: the game's `.exe` and files are never changed, so the game goes
+back to normal immediately. Saves, settings and achievements are untouched.
 
-## Build from source
+## Troubleshooting / FAQ
+
+- **The text still looks soft.** Check that the game is really running at a
+  window wider than 1920 px (for example 2560×1440 fullscreen or 3840×2160) and
+  that `enabled=1` and `scale=auto` in `fsn_patch.ini` (or no `.ini` at all,
+  which uses the defaults).
+- **The first line of text freezes for a second.** Normal: the patch is
+  locating the font the game already loaded in memory. It only happens once
+  per launch.
+- **Text in another language (Japanese/Chinese) is not sharper.** That is
+  expected in this version: only the English/Latin font gets native sharp
+  text; other languages keep the original look so the layout is never broken.
+- **The game does not start or crashes.** Remove `opengl32.dll` from the game
+  folder to go back to normal. If you can, re-add it with `[debug] log=1` in
+  `fsn_patch.ini` and open an issue with the log and your Windows/GPU details.
+- **My antivirus shows a warning.** It is a small OpenGL wrapper DLL; the full
+  source code is in this repository. You can always delete the file to revert.
+- **Will I lose saves or achievements?** No. The patch only adds three files to
+  the game folder; it never edits the game's `.exe`, saves or Steam data.
+
+## Good to know (limitations)
+
+- Native sharp text covers English/Latin text only (the US font
+  `Helvetica Neue World`). Other languages/fonts use a scaled fallback that
+  keeps the correct layout.
+- Sharp text needs a window wider than 1920 px. At 1920×1080 or lower there is
+  nothing to gain, so the patch stays out of the way (scene upscaling remains
+  available).
+- Rare effects that alter glyph shapes (for example synthetic bold/outlines)
+  may use the scaled fallback if they cannot be identified safely.
+- Tested on Windows 10/11 x64 with an NVIDIA GPU at 2560×1440. Other sizes are
+  handled automatically (`scale=auto`); please report any issue.
+
+## License and notices
+
+- Code: MIT license (see [`LICENSE`](LICENSE)).
+- Embedded FreeType: FreeType Project License (see
+  [`third_party/freetype/FTL.TXT`](third_party/freetype/FTL.TXT) and
+  [`NOTICE`](NOTICE)).
+- Unofficial project, not affiliated with TYPE-MOON, Aniplex, Nitroplus or
+  Steam. No game files, fonts, code or keys are included; use your own legal
+  copy. *Fate/stay night* and its assets are property of their respective
+  owners.
+
+---
+
+## Technical details
+
+*The sections below are for developers and advanced users; you do not need any
+of this to play.*
+
+### How it works (technical notes)
+
+- Engine: OpenGL 3.1 compat + GLFW; five 2048² FBOs; text layer = FBO 3/texture
+  14 (1024² glyph atlas uploaded from CPU, FreeType *autohint* glyphs at
+  40/44/38/20/18 px); custom present pass with two layers (scene + overlay).
+- The patch is an OpenGL proxy `opengl32.dll`. It hooks `glViewport`,
+  `glBindFramebuffer`, `glFramebufferTexture2D`, `glTexImage2D/glTexSubImage2D`
+  (mirror of the engine atlas) and `glDrawArrays` (UV rewriting), and replaces
+  the final present draw.
+- Scene: the engine's 1920×1080 render is upscaled in the final present pass
+  with 5×5 Lanczos + configurable unsharp mask (GLSL).
+- Text layer: the engine's text FBO (FBO 3 / texture 14) is redirected to a
+  window-sized FBO. On every glyph draw, the engine's 1024² atlas is replaced
+  by a hi-res atlas and the vertex UVs are rewritten on the fly; the engine's
+  geometry/layout is untouched.
+- Glyph identification: low-res reference masks are generated with FreeType
+  (`FT_LOAD_FORCE_AUTOHINT`) for the sizes in `sizes` and the ranges in
+  `char_ranges`; every new atlas cell is matched by size + NCC (≈0.994–0.997
+  with the game font).
+- Hi-res rasterization: `FT_Set_Char_Size(px_base * k)` in 26.6 + autohint; the
+  result is packed into a 4096² atlas and uploaded in regions.
+- Font discovery happens once on first use: private process memory scan looking
+  for OTF (`OTTO`), validated with `FT_New_Memory_Face` and family name
+  `Helvetica Neue World`; ~0.6–0.85 s one time. Fallback: file from `.ini` or
+  `fsn_fonts\HelveticaNeueWorld-55Roman.otf`.
+- FreeType is embedded in `opengl32.dll` as resource 101 (FTL license) and
+  extracted to `%TEMP%\fsn_hd_text\`. The real system `opengl32.dll` is copied
+  to the same folder under a different base name (Windows' loader does not
+  allow loading two `opengl32.dll` with the same base name).
+
+### Validation (2560×1440)
+
+Measured on real framebuffer `glReadPixels` with the prologue dialogue line,
+text ROI (1472×65 px):
+
+| Version | grad p99 | lap_var | FFT HF r>0.5 | median edge | ≥3 px | ≥4 px |
+|---|---|---|---|---|---|---|
+| Original 1080p → 1440p (engine bilinear) | 109 | — | — | 3 px | 54 % | — |
+| Cosmetic-only proxy (Lanczos+sharpen) | 133 | 1756 | 0.0237 | 2 px | 47.9 % | 4.5 % |
+| **Native text (runtime FreeType)** | **173** | **3234** | **0.0461** | **2 px** | **25.6 %** | **0.87 %** |
+| Native 1920×1080 reference | 192 | — | — | 2 px | 17 % | — |
+
+Tested: 2560×1440 (`scale=auto`, k=4/3), forced k=2 path with `scale=2.0`
+(3840×2160 overlay, valid for 4K), advancing dialogue lines with new glyphs
+(`. , d u E v m`), 0 fallbacks.
+
+### Build from source
 
 Requirements: Windows x64, Visual Studio Build Tools (MSVC x64, `rc.exe`,
 `ml64.exe`) and Python 3 (only to generate exports/stubs at build time).
@@ -122,87 +216,47 @@ Layout:
   and FreeType resource embedding.
 - `third_party/freetype/`: `libfreetype.dll` (x64, 2.14.3) and FTL license.
 
-## How it works (technical notes)
-
-- Engine: OpenGL 3.1 compat + GLFW; five 2048² FBOs; text layer = FBO 3/texture
-  14 (1024² glyph atlas uploaded from CPU, FreeType *autohint* glyphs at
-  40/44/38/20/18 px); custom present pass with two layers (scene + overlay).
-- The proxy hooks `glViewport`, `glBindFramebuffer`,
-  `glFramebufferTexture2D`, `glTexImage2D/glTexSubImage2D` (mirror of the
-  engine atlas) and `glDrawArrays` (UV rewriting), and replaces the final
-  present draw.
-- Glyph identification: low-res reference masks are generated with FreeType
-  (`FT_LOAD_FORCE_AUTOHINT`) for the sizes in `sizes` and the ranges in
-  `char_ranges`; every new atlas cell is matched by size + NCC (≈0.994–0.997
-  with the game font).
-- Hi-res rasterization: `FT_Set_Char_Size(px_base * k)` in 26.6 + autohint; the
-  result is packed into a 4096² atlas and uploaded in regions.
-- Font discovery happens once on first use: private process memory scan looking
-  for OTF (`OTTO`), validated with `FT_New_Memory_Face` and family name
-  `Helvetica Neue World`; ~0.6–0.85 s one time. Fallback: file from `.ini` or
-  `fsn_fonts\HelveticaNeueWorld-55Roman.otf`.
-- The real system `opengl32.dll` is copied to `%TEMP%\fsn_hd_text\` under a
-  different base name (Windows' loader does not allow loading two
-  `opengl32.dll` with the same base name) and FreeType is extracted from the
-  embedded resource into the same folder.
-
-## Validation (2560×1440)
-
-Measured on real framebuffer `glReadPixels` with the prologue dialogue line,
-text ROI (1472×65 px):
-
-| Version | grad p99 | lap_var | FFT HF r>0.5 | median edge | ≥3 px | ≥4 px |
-|---|---|---|---|---|---|---|
-| Original 1080p → 1440p (engine bilinear) | 109 | — | — | 3 px | 54 % | — |
-| Cosmetic-only proxy (Lanczos+sharpen) | 133 | 1756 | 0.0237 | 2 px | 47.9 % | 4.5 % |
-| **Native text (runtime FreeType)** | **173** | **3234** | **0.0461** | **2 px** | **25.6 %** | **0.87 %** |
-| Native 1920×1080 reference | 192 | — | — | 2 px | 17 % | — |
-
-Tested: 2560×1440 (`scale=auto`, k=4/3), forced k=2 path with `scale=2.0`
-(3840×2160 overlay, valid for 4K), advancing dialogue lines with new glyphs
-(`. , d u E v m`), 0 fallbacks.
-
-## Known limitations
-
-- Only English/Latin text (US font HelveticaNeueWorld) is native. Other
-  languages (JP/CN) or different fonts fall back to the scaled path.
-- Native mode requires a window wider than 1920 px; at ≤1080p there is no gain
-  (native path is disabled).
-- Effects that blur/modify glyphs (synthetic bold, unusual outlines) may fall
-  back if NCC drops below the threshold.
-- Tested on Windows 10/11 x64 with an NVIDIA GPU and a 2560×1440 window. Other
-  sizes work by design (`scale=auto`), but please report any issue.
-
-## License and notices
-
-- Code: MIT license (see [`LICENSE`](LICENSE)).
-- Embedded FreeType: FreeType Project License (see
-  [`third_party/freetype/FTL.TXT`](third_party/freetype/FTL.TXT) and
-  [`NOTICE`](NOTICE)).
-- Unofficial project, not affiliated with TYPE-MOON, Aniplex, Nitroplus or
-  Steam. No game files, fonts, code or keys are included; use your own legal
-  copy. *Fate/stay night* and its assets are property of their respective
-  owners.
-
 ---
 
 ## Resumen en español
 
-Parche no oficial (proxy OpenGL `opengl32.dll`) para *Fate/stay night
-REMASTERED* (Steam app 2396980). Mantiene el layout/render de la escena a
-1920×1080 y la presenta con Lanczos 5×5 + unsharp configurable, mientras que la
-capa de texto (FBO 3) se redirige a un FBO del tamaño de la ventana y los
-glifos se re-rasterizan en tiempo real con FreeType (`FT_LOAD_FORCE_AUTOHINT`) a
-escala `ancho_ventana / 1920`. La fuente OTF `Helvetica Neue World` se localiza
-en la memoria del propio juego, por lo que no se redistribuye ninguna fuente.
-El texto en inglés/latino es nativo; otros idiomas/fuentes usan un fallback
-escalado que conserva el layout. Instalación: arrastrar `opengl32.dll` (y
-opcionalmente `fsn_patch.ini` y `uninstall.bat`) a la carpeta del juego
-(`...\Steam\steamapps\common\Blade\`). El `.ini` permite ajustar escala,
-tamaños, nitidez y modo Lanczos (por defecto `scale=auto`, válido para 1440p,
-4K, etc.; se requiere un ancho de ventana >1920 px para el modo nativo). Para
-desinstalar, ejecuta `uninstall.bat` o borra `opengl32.dll` y `fsn_patch.ini`
-de la carpeta del juego; no se tocan el `.exe`, guardados, logros ni archivos
-de Steam. Código bajo licencia MIT; FreeType embebido bajo licencia FTL (ver
-`LICENSE` y `NOTICE`). Proyecto no oficial, sin afiliación con los titulares de
-los derechos; no incluye archivos ni claves del juego.
+Parche no oficial para *Fate/stay night REMASTERED* (Steam) que hace que el
+texto se vea nítido en resoluciones altas (1440p, 4K, etc.) en lugar de verse
+borroso por el escalado. No modifica el `.exe`, los archivos del juego, tus
+partidas guardadas ni los logros.
+
+El juego dibuja el texto a 1080p y luego estira toda la imagen a la ventana;
+por eso las letras pierden nitidez. Este parche hace que el **texto** se dibuje
+a la resolución real de la ventana (por ejemplo 2560×1440 o 3840×2160),
+manteniendo el resto intacto. El texto nítido nativo está disponible para
+inglés/latino (la fuente US del juego); otros idiomas conservan el aspecto
+original (escalado) sin romper nada.
+
+**Instalación (arrastrar y soltar):** descarga el ZIP de la release y
+descomprímelo. En Steam, clic derecho en el juego → *Administrar* → *Ver
+archivos locales* (normalmente `...\Steam\steamapps\common\Blade\`). Copia
+`opengl32.dll` (obligatorio), y opcionalmente `fsn_patch.ini` (para ajustes) y
+`uninstall.bat` (para desinstalar). Inicia el juego en pantalla completa o
+ventana de más de 1920 px de ancho (2560×1440, 4K, etc.). No hace falta
+instalar Python ni nada más; la primera vez que aparece texto puede haber una
+pausa de ~1 segundo mientras localiza la fuente del juego (solo ocurre una vez
+por partida).
+
+**Configuración opcional:** no hace falta tocar nada; los valores por defecto
+funcionan para 1440p, 4K y cualquier ventana de más de 1920 px (`scale=auto`).
+Si quieres ajustar algo, edita `fsn_patch.ini`: `enabled` (activar/desactivar),
+`scale`, `sharpness` (nitidez de la escena), `lanczos`, `log`.
+
+**Desinstalación:** ejecuta `uninstall.bat` en la carpeta del juego (borra
+`opengl32.dll`, `fsn_patch.ini`, logs y la caché temporal `%TEMP%\fsn_hd_text`;
+luego puedes borrar el propio `uninstall.bat`), o simplemente borra
+`opengl32.dll` (y `fsn_patch.ini` si lo copiaste). El juego vuelve al instante
+a usar el OpenGL del sistema; guardados, configuración y logros no se tocan.
+
+**Detalles técnicos, compilación, validación y límites:** al final del README
+en inglés (secciones *Technical details*, *Build from source*).
+
+Código bajo licencia MIT; FreeType embebido bajo licencia FTL (ver `LICENSE`,
+`NOTICE` y `third_party/freetype/FTL.TXT`). Proyecto no oficial, sin afiliación
+con TYPE-MOON, Aniplex, Nitroplus ni Steam; no incluye archivos, fuentes ni
+claves del juego.
