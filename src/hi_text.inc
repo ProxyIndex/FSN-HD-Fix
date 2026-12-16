@@ -148,7 +148,7 @@ static void hiLoadConfig() {
 static std::string hiTempSubDir() {
     char temp[MAX_PATH] = {0};
     GetTempPathA(MAX_PATH, temp);
-    std::string dir = std::string(temp) + "fsn_hd_text";
+    std::string dir = std::string(temp) + "fsn_hd_fix";
     CreateDirectoryA(dir.c_str(), nullptr);
     return dir;
 }

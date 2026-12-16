@@ -1646,7 +1646,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
         dir = (slash == std::string::npos) ? std::string(".") : dir.substr(0, slash);
         g_gameDir = dir;
         // Real OpenGL: legacy opengl32s.dll next to the game if present, otherwise a
-        // renamed copy of the system opengl32.dll in %TEMP%\fsn_hd_text.
+        // renamed copy of the system opengl32.dll in %TEMP%\fsn_hd_fix.
         g_real = nullptr;
         std::string realPath = dir + "\\opengl32s.dll";
         if (GetFileAttributesA(realPath.c_str()) != INVALID_FILE_ATTRIBUTES) g_real = LoadLibraryA(realPath.c_str());
@@ -1675,7 +1675,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID reserved) {
             std::string logPath = dir + "\\fsn_gl_trace.log";
             g_slog = fopen((dir + "\\fsn_shaders.log").c_str(), "w");
             g_log = fopen(logPath.c_str(), "a");
-            if (g_log) logf("=== fsn hd-text proxy attached pid=%u real=%p cfg: enabled=%d scale=%s sizes=%zu lanczos=%d sharp=%.2f skip_notice=%d keep_fullscreen=%d ===",
+            if (g_log) logf("=== fsn-hd-fix proxy attached pid=%u real=%p cfg: enabled=%d scale=%s sizes=%zu lanczos=%d sharp=%.2f skip_notice=%d keep_fullscreen=%d ===",
                             (unsigned)GetCurrentProcessId(), (void*)g_real, (int)g_hiCfg.enabled,
                             g_hiCfg.scaleAuto ? "auto" : "fixed", g_hiCfg.sizes.size(), (int)g_hiCfg.lanczos, (double)g_hiCfg.sharpness,
                             (int)g_hiCfg.skipNotice, (int)g_hiCfg.keepFullscreen);

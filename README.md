@@ -1,46 +1,45 @@
-# FSN-HD-text — native high-resolution text for Fate/stay night REMASTERED
+# FSN-HD-Fix — native high-res text, startup-warning skip and Fullscreen fix for Fate/stay night REMASTERED
 
 > AI disclaimer: This patch (code, tests and documentation) was created 100% with AI.
 
-Unofficial patch that makes the text of *Fate/stay night REMASTERED* look crisp
-at high resolutions (1440p, 4K, etc.) instead of blurry/upscaled, and skips the
-startup notice screen. It does not modify the game's `.exe`, its assets, your
-saves or your achievements.
+Unofficial patch for *Fate/stay night REMASTERED* that fixes the three biggest
+annoyances of the PC release: blurry upscaled text at high resolutions, the
+unskippable startup health warning, and Fullscreen losing focus. It does not
+modify the game's `.exe`, its assets, your saves or your achievements.
 
-## What it does
+## Main features
 
-The game always draws the text at 1080p and then stretches the whole picture to
-your window. At 1440p or 4K that blurring is visible on the letters.
+1. **Fix the text — native high-resolution text.** The game draws all text at
+   1080p and stretches the whole picture to your window, so at 1440p or 4K the
+   letters are visibly blurry. FSN-HD-Fix makes the game draw the **text itself**
+   at the real resolution of your window (2560×1440, 3840×2160, 3200×1800, ...)
+   with the same layout, fonts, story and menus. It works automatically in any
+   window wider than 1920 px; no setup needed.
+2. **Skip the startup health warning.** The "work of fiction / graphic scenes /
+   recording" notice shown on every launch is skipped, saving about ten seconds
+   per launch. Can be turned off with `skip_notice=0` in `fsn_patch.ini`.
+3. **Fix Fullscreen.** In Fullscreen the game no longer minimizes or hides
+   itself when it loses focus: you can click the second monitor, Alt+Tab or use
+   Win+Shift+S / the snipping overlay normally, and it stays visible and
+   flicker-free (like borderless fullscreen). Can be turned off with
+   `keep_fullscreen=0` in `fsn_patch.ini`.
 
-This patch makes the game draw the **text itself** at the real resolution of
-your window, while everything else keeps working exactly as before:
+### More fixes
 
-- Text comes out sharp at 2560×1440, 3840×2160 (4K), 3200×1800, etc.
-- The layout, the story, the menus, the backgrounds and the transitions stay
-  the same.
-- It works automatically for any window wider than 1920 px; no setup needed.
-- It skips the startup notice screen (the "work of fiction / graphic scenes /
-  recording" warning shown every time the game launches), saving about ten
-  seconds per launch. This can be turned off in `fsn_patch.ini`.
-- In **Fullscreen**, the game no longer minimizes or hides itself when it loses
-  focus: you can use the second monitor, Alt+Tab or Win+Shift+S screenshots
-  normally (it behaves like borderless fullscreen). This can be turned off in
-  `fsn_patch.ini`.
-- Returning to the title flow from the menu (**Back to Title**) no longer shows
-  a glitched white/blue frame; the scene reloads normally with crisp native
-  text.
+- **Back to Title** no longer shows a glitched white/blue frame; the title flow
+  and later scene reloads render normally.
 - The picture no longer jumps a couple of pixels when the "Scene loaded." label
-  fades out (the upscaler now matches the engine's own composite geometry).
+  fades out (the upscaler matches the engine's own composite geometry).
+- Scene upscaling uses 5×5 Lanczos + configurable sharpening.
+- Native sharp text is available for **English/Latin** text (the game's US
+  font). Other languages (Japanese/Chinese) keep the original look, just
+  slightly scaled; nothing breaks.
 - It does not modify the game's `.exe`, saves, achievements or assets.
 
-Native sharp text is available for **English/Latin** text (the game's US font).
-Other languages (Japanese/Chinese) keep the original look, just slightly
-scaled; nothing breaks.
-
-![Original game vs FSN-HD-text text comparison at 2560×1440](docs/comparison.png)
+![Original game vs FSN-HD-Fix text comparison at 2560×1440](docs/comparison.png)
 
 *Top: original game (text drawn at 1080p and stretched to 2560×1440). Bottom:
-FSN-HD-text (text drawn natively at 2560×1440). Same frame and dialogue line;
+FSN-HD-Fix (text drawn natively at 2560×1440). Same frame and dialogue line;
 the lower strip in each panel is a 4× pixel zoom of “lightning —”.*
 
 ## Requirements
@@ -109,7 +108,7 @@ inside [`fsn_patch.ini`](fsn_patch.ini).
   `uninstall.bat` too.
 - **Manual way**: close the game and delete `opengl32.dll` (and
   `fsn_patch.ini` if you copied it) from the game folder. You can also delete
-  the folder `%TEMP%\fsn_hd_text` to remove the temporary cache.
+  the folder `%TEMP%\fsn_hd_fix` to remove the temporary cache.
 
 That's all: the game's `.exe` and files are never changed, so the game goes
 back to normal immediately. Saves, settings and achievements are untouched.
@@ -225,7 +224,7 @@ of this to play.*
   `Helvetica Neue World`; ~0.6–0.85 s one time. Fallback: file from `.ini` or
   `fsn_fonts\HelveticaNeueWorld-55Roman.otf`.
 - FreeType is embedded in `opengl32.dll` as resource 101 (FTL license) and
-  extracted to `%TEMP%\fsn_hd_text\`. The real system `opengl32.dll` is copied
+  extracted to `%TEMP%\fsn_hd_fix\`. The real system `opengl32.dll` is copied
   to the same folder under a different base name (Windows' loader does not
   allow loading two `opengl32.dll` with the same base name).
 - Startup notice: the engine's boot-logo controller (`MainFrame` global at exe
@@ -335,8 +334,8 @@ deleted and re-armed with new texture names each time (`hi: engine text FBO 3
 deleted; re-arming on next attach`, `hi: engine text layer ready fbo=3 tex=...`),
 and every present intercept stayed on a 2048×2048 RGBA scene (`native=1`); no
 small luminance-alpha texture was intercepted. Final build:
-`dist\opengl32.dll` 1,864,704 bytes, SHA256
-`516647CA08D5BDDB50596B58BC43719CC08892C382665A04629156662E3E04EB`.
+`dist\opengl32.dll` 1,866,752 bytes, SHA256
+`38E578BA45D39AF61F72C80835B332F84DCA960AE7F9CFF53CDB2A2C10ED961B`.
 
 Scene load / "Scene loaded." transition check (final build): after resuming the
 prologue, full-resolution frames captured while the toast is visible and after
@@ -348,7 +347,7 @@ is the engine's untouched black row in both phases (mean 0.0). Two Back-to-Title
 `[text] enabled=0` fallback overlay render normally. Focus-loss re-check on the
 final build: 120 frames, 0 anomalies, max gap 31.8 ms, game stays visible.
 Final build: `dist\opengl32.dll` 1,866,752 bytes, SHA256
-`C744D9A753621B4F00FEC40F734D28F0E9571B8BC5D4AC3669339862CAD37C0F`.
+`38E578BA45D39AF61F72C80835B332F84DCA960AE7F9CFF53CDB2A2C10ED961B`.
 
 ### Build from source
 
@@ -382,44 +381,41 @@ Layout:
 
 ## Resumen en español
 
-Parche no oficial para *Fate/stay night REMASTERED* (Steam) que hace que el
-texto se vea nítido en resoluciones altas (1440p, 4K, etc.) en lugar de verse
-borroso por el escalado, y que además salta el aviso que aparece al inicio del
-juego. No modifica el `.exe`, los archivos del juego, tus partidas guardadas ni
-los logros.
+**FSN-HD-Fix** es un parche no oficial para *Fate/stay night REMASTERED* (Steam)
+que reúne las tres mejoras principales que faltan en el juego base. No modifica
+el `.exe`, los archivos del juego, tus partidas guardadas ni los logros.
 
-El juego dibuja el texto a 1080p y luego estira toda la imagen a la ventana;
-por eso las letras pierden nitidez. Este parche hace que el **texto** se dibuje
-a la resolución real de la ventana (por ejemplo 2560×1440 o 3840×2160),
-manteniendo el resto intacto. El texto nítido nativo está disponible para
-inglés/latino (la fuente US del juego); otros idiomas conservan el aspecto
-original (escalado) sin romper nada.
+**Features principales:**
 
-Además, **salta la pantalla de aviso del inicio** (la de «esta obra es ficción /
-escenas gráficas / normas de grabación»), que dura unos 10 segundos y no se
-puede saltar con clic o teclado. Se activa por defecto y funciona a cualquier
-resolución; si prefieres verla, pon `skip_notice=0` en `fsn_patch.ini`. Si el
-juego se actualiza, esta función se desactiva sola y el aviso vuelve a salir.
+1. **Arreglar el texto:** el juego dibuja todo el texto a 1080p y estira la
+   imagen a la ventana, por lo que en 1440p o 4K las letras se ven borrosas.
+   FSN-HD-Fix hace que el **texto** se dibuje a la resolución real de la ventana
+   (2560×1440, 3840×2160, etc.) manteniendo intactos el diseño, la historia, los
+   menús y los fondos. Funciona automáticamente en ventanas de más de 1920 px de
+   ancho, sin configuración. El texto nítido nativo está disponible para
+   inglés/latino (la fuente US del juego); otros idiomas conservan el aspecto
+   original (escalado) sin romper nada.
+2. **Saltar el aviso de salud:** salta la pantalla de aviso del inicio («esta
+   obra es ficción / escenas gráficas / normas de grabación»), que dura unos
+   10 segundos y no se puede saltar con clic o teclado. Se activa por defecto y
+   funciona a cualquier resolución; si prefieres verla, pon `skip_notice=0` en
+   `fsn_patch.ini`. Si el juego se actualiza, esta función se desactiva sola y
+   el aviso vuelve a salir.
+3. **Arreglar la pantalla completa (Fullscreen):** el juego ya no se minimiza
+   ni se oculta al perder el foco (al usar el segundo monitor, Alt+Tab o la
+   captura de pantalla Win+Shift+S), y se mantiene visible y sin parpadeos,
+   comportándose como pantalla completa sin bordes. Se activa por defecto
+   (`keep_fullscreen=1` en `fsn_patch.ini`); con `keep_fullscreen=0` vuelve el
+   comportamiento original. Nota: en Fullscreen la fila «Display Resolution»
+   del menú muestra `-` de forma intencionada (el juego usa la resolución del
+   escritorio y esa opción está desactivada en ese modo); para elegir
+   resolución, usa el modo Windowed.
 
-También corrige el **modo Fullscreen**: el juego ya no se minimiza ni se oculta
-al perder el foco (al usar el segundo monitor, Alt+Tab o la captura de pantalla
-Win+Shift+S), comportándose como pantalla completa sin bordes. Se activa por
-defecto (`keep_fullscreen=1` en `fsn_patch.ini`); con `keep_fullscreen=0`
-vuelve el comportamiento original. Nota: en Fullscreen la fila «Display
-Resolution» del menú muestra `-` de forma intencionada (el juego usa la
-resolución del escritorio y esa opción está desactivada en ese modo); para
-elegir resolución, usa el modo Windowed.
-
-También corrige el **glitch al volver al título** («Back to Title» desde el
-menú): antes podía verse una pantalla blanca o azul con una franja negra al
-recargarse la escena; ahora vuelve al flujo normal (aviso de reanudar el
-prólogo o texto del prólogo) con el texto nítido intacto.
-
-También corrige el pequeño salto de imagen (~2 px hacia arriba) que se veía al
-desaparecer la etiqueta «Scene loaded.»: el escalador del parche ahora usa la
-misma geometría y coordenadas UV que el composite original del juego, así que
-el cambio entre el fotograma dibujado por el motor y el del parche es
-imperceptible (desplazamiento 0 px).
+**Otros arreglos:** «Back to Title» ya no muestra una pantalla blanca o azul
+con una franja negra al recargarse la escena (vuelve al flujo normal con el
+texto nítido intacto), y la imagen ya no da un pequeño salto (~2 px hacia
+arriba) al desaparecer la etiqueta «Scene loaded.» (el escalador usa la misma
+geometría y coordenadas UV que el composite original del juego).
 
 **Instalación (arrastrar y soltar):** descarga el ZIP de la release y
 descomprímelo. En Steam, clic derecho en el juego → *Administrar* → *Ver
@@ -439,7 +435,7 @@ el aviso del inicio, 0 = mostrarlo), `keep_fullscreen` (1 = mantener Fullscreen
 visible al perder el foco, 0 = comportamiento original) y `log`.
 
 **Desinstalación:** ejecuta `uninstall.bat` en la carpeta del juego (borra
-`opengl32.dll`, `fsn_patch.ini`, logs y la caché temporal `%TEMP%\fsn_hd_text`;
+`opengl32.dll`, `fsn_patch.ini`, logs y la caché temporal `%TEMP%\fsn_hd_fix`;
 luego puedes borrar el propio `uninstall.bat`), o simplemente borra
 `opengl32.dll` (y `fsn_patch.ini` si lo copiaste). El juego vuelve al instante
 a usar el OpenGL del sistema; guardados, configuración y logros no se tocan.

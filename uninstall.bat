@@ -2,7 +2,7 @@
 setlocal
 set "GAME=%~dp0"
 echo ============================================================
-echo  fsn-hd-text uninstaller
+echo  fsn-hd-fix uninstaller
 echo  Folder: %GAME%
 echo ============================================================
 echo.
@@ -24,9 +24,13 @@ if exist "%GAME%fsn_proxy_debug.on" del /f /q "%GAME%fsn_proxy_debug.on"
 del /f /q "%GAME%fsn_comp_p*.raw" >nul 2>nul
 del /f /q "%GAME%fsn_dump_p*.raw" >nul 2>nul
 
+if exist "%TEMP%\fsn_hd_fix" (
+  rmdir /s /q "%TEMP%\fsn_hd_fix"
+  echo [OK] Removed temporary cache "%TEMP%\fsn_hd_fix"
+)
 if exist "%TEMP%\fsn_hd_text" (
   rmdir /s /q "%TEMP%\fsn_hd_text"
-  echo [OK] Removed temporary cache "%TEMP%\fsn_hd_text"
+  echo [OK] Removed legacy temporary cache "%TEMP%\fsn_hd_text"
 )
 
 echo.

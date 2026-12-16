@@ -20,5 +20,5 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fsn-hd-text
+          name: fsn-hd-fix
           path: dist/
