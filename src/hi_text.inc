@@ -616,6 +616,7 @@ static std::unordered_map<unsigned long long, HiCell> g_hiCellCache;
 static std::unordered_map<unsigned long long, CellIdent> g_hiIdentCache;
 
 static void* hiReal(const char* n) { return (void*)realWglGP(n); }
+static void hiResetAtlasCache();
 
 static void hiOnTexImage(GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height,
                          GLint border, GLenum format, GLenum type, const void* pixels) {
@@ -625,10 +626,12 @@ static void hiOnTexImage(GLenum target, GLint level, GLint internalformat, GLsiz
     if (format != 0x1908 || type != 0x1401) return;
     GLuint tex = hiBoundTexOnActiveUnit();
     if (!tex) return;
+    bool existed = g_atlasMirror.count(tex) != 0;
     AtlasMirror& m = g_atlasMirror[tex];
     m.w = width; m.h = height;
     m.rgba.assign((const unsigned char*)pixels, (const unsigned char*)pixels + (size_t)width * height * 4);
     m.version++;
+    if (existed) hiResetAtlasCache();
     logf("hi: atlas tex=%u uploaded %dx%d via TexImage2D (ver=%u)", tex, (int)width, (int)height, m.version);
 }
 
@@ -794,6 +797,28 @@ static void hiOnScissor(GLint& x, GLint& y, GLsizei& w, GLsizei& h) {
         x = (GLint)floor(x * kx + 0.5); y = (GLint)floor(y * ky + 0.5);
         w = (GLsizei)floor(w * kx + 0.5); h = (GLsizei)floor(h * ky + 0.5);
     }
+}
+
+static void hiResetAtlasCache() {
+    g_hiCellCache.clear();
+    g_hiIdentCache.clear();
+    g_hiStatsMatched = g_hiStatsFallback = g_hiStatsSolid = 0;
+    g_hiAtlas.assign((size_t)HI_TEX_W * HI_TEX_H * 4, 0);
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++) {
+            unsigned char* p = &g_hiAtlas[((size_t)y * HI_TEX_W + x) * 4];
+            p[0] = p[1] = p[2] = p[3] = 255;
+        }
+    g_packX = 8; g_packY = 72; g_packRowH = 0;
+}
+static void hiOnDeleteTexture(GLuint tex) {
+    if (!tex) return;
+    auto it = g_atlasMirror.find(tex);
+    if (it != g_atlasMirror.end()) {
+        g_atlasMirror.erase(it);
+        hiResetAtlasCache();
+    }
+    if (tex == g_engineTextTex) g_engineTextTex = 0;
 }
 
 static void hiOnAttachTex(GLenum attachment, GLuint tex) {

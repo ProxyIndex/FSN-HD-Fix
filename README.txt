@@ -18,6 +18,8 @@ WHAT IT DOES:
     when it loses focus (second monitor, Alt+Tab, Win+Shift+S snip overlay)
     instead of minimizing itself. Enabled by default; set keep_fullscreen=0 in
     [display] inside fsn_patch.ini for the original behaviour.
+  - Back to Title fix: returning to the title flow no longer glitches with a
+    white/blue frame; the scene reloads normally with native text intact.
 
 UNINSTALL:
   Run uninstall.bat (deletes opengl32.dll, fsn_patch.ini, debug logs and the

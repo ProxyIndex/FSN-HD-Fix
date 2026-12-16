@@ -7,7 +7,7 @@ import json, os, sys
 
 HOOKED = {
     "glTexImage2D", "glTexSubImage2D", "glTexParameteri", "glViewport",
-    "glBindFramebuffer", "glGenFramebuffers", "glDeleteFramebuffers",
+    "glBindFramebuffer", "glGenFramebuffers", "glDeleteFramebuffers", "glDeleteTextures",
     "glFramebufferTexture2D", "glBlitFramebuffer", "glBindTexture",
     "glGetString", "glFlush", "wglGetProcAddress", "wglCreateContext", "wglMakeCurrent",
     "glDrawArrays", "glDrawElements",

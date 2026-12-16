@@ -27,6 +27,12 @@ static bool g_csInit = false;
 static std::map<GLenum, GLuint> g_boundTex;
 static std::map<GLenum, GLuint> g_boundFbo;
 static std::map<GLuint, bool> g_fboTexSet;
+// Live framebuffer color attachments: logical FBO -> attachment -> texture, and
+// texture level-0 upload format. Kept in sync with bind/attach/delete/texture
+// upload so a recycled GL name is never mistaken for a scene FBO texture.
+static std::map<GLuint, std::map<GLenum, GLuint>> g_fboAttach;
+static std::map<GLuint, GLenum> g_texFormat;
+static GLuint g_boundFboDraw = 0, g_boundFboRead = 0;
 static FILE* g_slog = nullptr;
 static void slogf(const char* fmt, ...);
 static std::map<GLuint, std::pair<int,int>> g_texSize;
@@ -103,7 +109,7 @@ static void logTexImage(const char* label, GLenum target, GLint level, GLint int
     GLuint bound = 0;
     auto it = g_boundTex.find(target);
     if (it != g_boundTex.end()) bound = it->second;
-    if (bound && level == 0) g_texSize[bound] = {w, h};
+    if (bound && level == 0) { g_texSize[bound] = {w, h}; g_texFormat[bound] = format; }
     if (g_log) logf("TexImage2D[%s] target=0x%X boundTex=%u level=%d ifmt=0x%X(%s) %dx%d border=%d fmt=0x%X type=0x%X",
          label, target, bound, level, internalformat, fmtName((GLenum)internalformat), w, h, border, format, type);
 }
@@ -115,13 +121,55 @@ static void logViewport(GLint x, GLint y, GLsizei w, GLsizei h) {
     logf("Viewport x=%d y=%d %dx%d", x, y, w, h);
 }
 static void logBindFbo(const char* label, GLenum target, GLuint fbo) {
+    if (target == 0x8D40) { g_boundFboDraw = fbo; g_boundFboRead = fbo; }
+    else if (target == 0x8CA9 || target == 0x8D42) g_boundFboDraw = fbo;
+    else if (target == 0x8CA8) g_boundFboRead = fbo;
     auto it = g_boundFbo.find(target);
     if (it != g_boundFbo.end() && it->second == fbo) return;
     g_boundFbo[target] = fbo;
     logf("BindFramebuffer[%s] target=0x%X fbo=%u", label, target, fbo);
 }
+static void rebuildFboTexSet() {
+    g_fboTexSet.clear();
+    for (const auto& fa : g_fboAttach)
+        for (const auto& at : fa.second)
+            if (at.second) g_fboTexSet[at.second] = true;
+}
+static void fboAttachTex(GLuint fbo, GLenum att, GLuint tex) {
+    if (tex) {
+        g_fboAttach[fbo][att] = tex;
+    } else {
+        auto it = g_fboAttach.find(fbo);
+        if (it != g_fboAttach.end()) {
+            it->second.erase(att);
+            if (it->second.empty()) g_fboAttach.erase(it);
+        }
+    }
+    rebuildFboTexSet();
+}
+static void fboDrop(GLuint fbo) {
+    g_fboAttach.erase(fbo);
+    if (g_boundFboDraw == fbo) g_boundFboDraw = 0;
+    if (g_boundFboRead == fbo) g_boundFboRead = 0;
+    rebuildFboTexSet();
+}
+static void texDrop(GLuint tex) {
+    if (!tex) return;
+    g_texSize.erase(tex);
+    g_texFormat.erase(tex);
+    for (auto& kv : g_boundTex) if (kv.second == tex) kv.second = 0;
+    for (auto& fa : g_fboAttach) {
+        for (auto it = fa.second.begin(); it != fa.second.end(); ) {
+            if (it->second == tex) it = fa.second.erase(it); else ++it;
+        }
+    }
+    for (auto it = g_fboAttach.begin(); it != g_fboAttach.end(); ) {
+        if (it->second.empty()) it = g_fboAttach.erase(it); else ++it;
+    }
+    rebuildFboTexSet();
+}
 static void logFboTex(const char* label, GLenum target, GLenum att, GLenum textarget, GLuint tex, GLint level) {
-    if (tex) g_fboTexSet[tex] = true;
+    fboAttachTex((target == 0x8CA8) ? g_boundFboRead : g_boundFboDraw, att, tex);
     logf("FramebufferTexture2D[%s] target=0x%X att=0x%X textarget=0x%X tex=%u level=%d", label, target, att, textarget, tex, level);
 }
 static void logBlit(const char* label, GLint sx0, GLint sy0, GLint sx1, GLint sy1,
@@ -419,7 +467,31 @@ __declspec(dllexport) void WINAPI glGenFramebuffers(GLsizei n, GLuint* framebuff
 }
 __declspec(dllexport) void WINAPI glDeleteFramebuffers(GLsizei n, const GLuint* framebuffers) {
     static auto real = (decltype(&glDeleteFramebuffers))realWglGP("glDeleteFramebuffers");
-    real(n, framebuffers);
+    if (framebuffers) {
+        for (GLsizei i = 0; i < n; i++) {
+            GLuint f = framebuffers[i];
+            fboDrop(f);
+            if (g_curFbo == f) { g_curFbo = 0; g_hiBound = false; }
+            if (f == g_engineTextFbo && g_textFboInit) {
+                g_textFboInit = false;
+                g_engineTextTex = 0;
+                if (g_log) logf("hi: engine text FBO %u deleted; re-arming on next attach", f);
+            }
+        }
+        if (g_log) logf("DeleteFramebuffers n=%d first=%u", (int)n, framebuffers[0]);
+    }
+    if (real) real(n, framebuffers);
+}
+__declspec(dllexport) void WINAPI glDeleteTextures(GLsizei n, const GLuint* textures) {
+    static auto real = (decltype(&glDeleteTextures))realWglGP("glDeleteTextures");
+    if (textures) {
+        for (GLsizei i = 0; i < n; i++) {
+            texDrop(textures[i]);
+            hiOnDeleteTexture(textures[i]);
+        }
+        if (g_log) logf("DeleteTextures n=%d first=%u", (int)n, textures[0]);
+    }
+    if (real) real(n, textures);
 }
 __declspec(dllexport) void WINAPI glFramebufferTexture2D(GLenum target, GLenum attachment, GLenum textarget, GLuint texture, GLint level) {
     static auto real = (decltype(&glFramebufferTexture2D))realWglGP("glFramebufferTexture2D");
@@ -863,6 +935,18 @@ static void dumpFF(const char* tag) {
     dumpRing(tag);
 }
 
+static bool isPresentSceneTex(GLuint t) {
+    if (!t || !g_fboTexSet.count(t)) return false;
+    if (t == g_engineTextTex) return false;       // text-layer output, never the scene
+    auto f = g_texFormat.find(t);
+    if (f != g_texFormat.end()) {
+        GLenum fm = f->second;
+        if (fm != 0x1908 && fm != 0x1907 && fm != 0x80E0) return false; // color render targets only (not LA/L/depth atlases)
+    }
+    auto s = g_texSize.find(t);
+    if (s != g_texSize.end() && (s->second.first < 256 || s->second.second < 256)) return false;
+    return true;
+}
 static bool tryPresentDraw(GLenum mode, GLint first, GLsizei count) {
     if (first != 0 || count > 16) return false;
     auto bf = g_boundFbo.find(0x8D40);
@@ -892,10 +976,10 @@ static bool tryPresentDraw(GLenum mode, GLint first, GLsizei count) {
     GLuint t0 = (GLuint)bindings[0];
     GLuint t1 = (GLuint)bindings[1];
     bool has2 = (t1 != 0 && t1 != t0);
-    if (!t0 || !g_fboTexSet.count(t0)) {
+    if (!isPresentSceneTex(t0)) {
         auto bt = g_boundTex.find(0x0DE1);
         t0 = (bt != g_boundTex.end()) ? bt->second : 0;
-        if (!t0 || !g_fboTexSet.count(t0)) { pActiveTex((GLenum)oldActive); return false; }
+        if (!isPresentSceneTex(t0)) { pActiveTex((GLenum)oldActive); return false; }
         t1 = 0;
         has2 = false;
     }
@@ -1117,10 +1201,10 @@ static void WINAPI w_GenFramebuffers(GLsizei n, GLuint* fb) {
     if (fb && n > 0) logf("GenFramebuffers[glew] n=%d first=%u", (int)n, fb[0]);
 }
 static void WINAPI w_DeleteFramebuffers(GLsizei n, const GLuint* fb) {
-    static PFN_DeleteFramebuffers rC = nullptr, rE = nullptr;
-    if (!rC) rC = (PFN_DeleteFramebuffers)realWglGP( "glDeleteFramebuffers");
-    if (!rE) rE = (PFN_DeleteFramebuffers)realWglGP( "glDeleteFramebuffersEXT");
-    if (rC) rC(n, fb); else if (rE) rE(n, fb);
+    glDeleteFramebuffers(n, fb);
+}
+static void WINAPI w_DeleteTextures(GLsizei n, const GLuint* textures) {
+    glDeleteTextures(n, textures);
 }
 static void WINAPI w_FramebufferTexture2D(GLenum t, GLenum a, GLenum tt, GLuint tex, GLint lvl) {
     static PFN_FramebufferTexture2D rC = nullptr, rE = nullptr;
@@ -1298,6 +1382,7 @@ extern "C" FARPROC WINAPI wglGetProcAddress(const char* name) {
         {"glGenFramebuffersEXT", (FARPROC)w_GenFramebuffers},
         {"glDeleteFramebuffers", (FARPROC)w_DeleteFramebuffers},
         {"glDeleteFramebuffersEXT", (FARPROC)w_DeleteFramebuffers},
+        {"glDeleteTextures", (FARPROC)w_DeleteTextures},
         {"glFramebufferTexture2D", (FARPROC)w_FramebufferTexture2D},
         {"glFramebufferTexture2DEXT", (FARPROC)w_FramebufferTexture2D},
         {"glFramebufferTexture1DEXT", (FARPROC)w_FramebufferTexture1D},

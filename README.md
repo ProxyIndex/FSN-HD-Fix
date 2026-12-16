@@ -26,6 +26,9 @@ your window, while everything else keeps working exactly as before:
   focus: you can use the second monitor, Alt+Tab or Win+Shift+S screenshots
   normally (it behaves like borderless fullscreen). This can be turned off in
   `fsn_patch.ini`.
+- Returning to the title flow from the menu (**Back to Title**) no longer shows
+  a glitched white/blue frame; the scene reloads normally with crisp native
+  text.
 - It does not modify the game's `.exe`, saves, achievements or assets.
 
 Native sharp text is available for **English/Latin** text (the game's US font).
@@ -129,6 +132,13 @@ back to normal immediately. Saves, settings and achievements are untouched.
   auto-minimize on focus loss and keeps the fullscreen window composed so DWM
   does not flicker on focus changes (`keep_fullscreen=1` under `[display]`). Set
   it to `0` to get the original behaviour back.
+- **After choosing Back to Title the screen turned white or blue with a black
+  stripe.** Fixed: returning to the title flow makes the engine delete and
+  recreate its FBOs/textures, and OpenGL recycles the freed texture names. The
+  proxy now tracks live framebuffer attachments and texture deletions, and also
+  rejects non-color/small textures as the scene, so a new glyph atlas is never
+  mistaken for the old 1920×1080 scene. The title return and later reloads render
+  normally.
 - **In Fullscreen, Display Resolution shows `-`.** That is the game's own
   design: in Fullscreen it uses the desktop resolution and that row is disabled.
   Switch Display Mode to Windowed to choose a resolution (e.g. 2560×1440).
@@ -232,6 +242,20 @@ of this to play.*
   the window stays composed all the time (like Windowed mode), so losing focus
   and Win+Shift+S do not flicker. The check runs every 200 ms from the GL hook
   and re-applies the size if the engine resets it.
+- Back to Title / scene teardown: returning to the title flow deletes and
+  recreates the engine's FBOs and textures, and OpenGL recycles the freed
+  names. The proxy tracks live color attachments per logical FBO plus every
+  `glDeleteTextures` / `glDeleteFramebuffers` call (hooked both in the export
+  table and in the GLEW/`wglGetProcAddress` path). The present pass only accepts
+  a texture that is still attached to a live FBO, has a color render-target
+  format (not luminance-alpha glyph atlases), is at least 256×256 and is not
+  the engine text-layer output. The native-text layer resets its glyph cell
+  cache and atlas packer when the engine font atlas is deleted/re-uploaded and
+  re-arms its FBO-3 mapping when that FBO is recreated. Previously the old
+  `g_fboTexSet` was never cleaned, so a recycled texture ID (a 1613×108
+  luminance-alpha glyph atlas used on the title flow) was hijacked as the
+  scene and stretched to the window — the white / blue-with-a-black-stripe
+  glitch after Back to Title.
 
 ### Validation (2560×1440)
 
@@ -272,7 +296,21 @@ visible (`IsIconic=false`, same rect). Win+Shift+S opens the Windows snipping
 overlay over the game without minimizing or flickering it; refocus works. With
 `keep_fullscreen=0` the same click minimizes the game (`IsIconic=true`, window
 at (-32000,-32000)), the window stays 2560×1440 and the log has no `displayfix`
-lines: original behaviour.
+lines: original behaviour. Re-checked on the final build: 117 frames around
+the second-monitor click, 0 anomalies, max frame gap 34 ms; Win+Shift+S still
+opens the snipping overlay with the game visible (`IsIconic=false`).
+
+Back to Title regression check (final build): after resuming the prologue, ESC
+menu → Back to Title fades to black and shows the normal suspended-prologue
+prompt (mean 2.2; no white/blue frames), and choosing Yes reloads the scene
+(screen grab mean 63.2) with native text intact. Two consecutive
+Back-to-Title cycles were run. The log shows FBO 3 and the text texture being
+deleted and re-armed with new texture names each time (`hi: engine text FBO 3
+deleted; re-arming on next attach`, `hi: engine text layer ready fbo=3 tex=...`),
+and every present intercept stayed on a 2048×2048 RGBA scene (`native=1`); no
+small luminance-alpha texture was intercepted. Final build:
+`dist\opengl32.dll` 1,864,704 bytes, SHA256
+`516647CA08D5BDDB50596B58BC43719CC08892C382665A04629156662E3E04EB`.
 
 ### Build from source
 
@@ -333,6 +371,11 @@ vuelve el comportamiento original. Nota: en Fullscreen la fila «Display
 Resolution» del menú muestra `-` de forma intencionada (el juego usa la
 resolución del escritorio y esa opción está desactivada en ese modo); para
 elegir resolución, usa el modo Windowed.
+
+También corrige el **glitch al volver al título** («Back to Title» desde el
+menú): antes podía verse una pantalla blanca o azul con una franja negra al
+recargarse la escena; ahora vuelve al flujo normal (aviso de reanudar el
+prólogo o texto del prólogo) con el texto nítido intacto.
 
 **Instalación (arrastrar y soltar):** descarga el ZIP de la release y
 descomprímelo. En Steam, clic derecho en el juego → *Administrar* → *Ver
