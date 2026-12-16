@@ -49,8 +49,8 @@ the lower strip in each panel is a 4× pixel zoom of “lightning —”.*
    - **`opengl32.dll`** — required. This is the whole patch.
    - `fsn_patch.ini` — optional. Only needed if you want to change settings.
    - `uninstall.bat` — optional. Lets you remove the patch with a double-click.
-4. Start the game in fullscreen (or a window) at 2560×1440, 4K, etc. That's it.
-
+4. Start the game in fullscreen (or a window) at 2560×1440, 4K, etc.
+   
 > The very first time text appears, the game may pause for about one second
 > while the patch looks for the game's font. This is normal and happens only
 > once per launch.
@@ -112,7 +112,7 @@ back to normal immediately. Saves, settings and achievements are untouched.
 - **Will I lose saves or achievements?** No. The patch only adds three files to
   the game folder; it never edits the game's `.exe`, saves or Steam data.
 
-## Good to know (limitations)
+## Known Limitations
 
 - Native sharp text covers English/Latin text only (the US font
   `Helvetica Neue World`). Other languages/fonts use a scaled fallback that
