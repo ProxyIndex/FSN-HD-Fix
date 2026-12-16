@@ -192,7 +192,11 @@ of this to play.*
   RVA `0xC71028` → object `+0x320`, state byte `+0x68`) is completed as soon as
   it is ready (state `2 → 6`) from the proxy's GL draw hooks; the engine's own
   completion handler then sets its "done" flag (`+0x6f`) and the boot sequence
-  continues without ever rendering the notice (state `3` is not entered). Guarded
+  continues without ever rendering the notice (state `3` is not entered). Later
+  in the boot the engine's logo stage re-arms the notice overlay fields directly
+  (`+0x8c = 1`, duration 0); the patch keeps guarding the idle controller and
+  clears those fields again (same cleanup as the state 6 handler) so the notice
+  background never stays on screen. Guarded
   by an in-memory exe signature check (RVAs `0x3C02A0` / `0x3C0840`) and
   SEH-protected reads; independent of the text layer and window size.
 
@@ -214,10 +218,14 @@ Tested: 2560×1440 (`scale=auto`, k=4/3), forced k=2 path with `scale=2.0`
 
 Boot notice skip (`[boot] skip_notice=1`, 2560×1440): the boot-logo controller
 goes `0 → 1 → 2 → (forced 6) → 0` with the done flag set ≈1.9 s after the first
-GL frame; state `3` (display) is never entered. With `skip_notice=0` the notice
-enters state `3` at ≈9.6 s and completes at ≈22.2 s (≈12.5 s longer). Verified
-with `[text] enabled=0` as well (the skip still works) and the prologue and
-native text afterwards are unchanged. The game's `.exe` was not modified.
+GL frame; state `3` (display) is never entered. The engine's logo stage later
+re-arms the notice overlay fields directly (`+0x8c = 1`, ≈2.3 s); the guard
+clears them again so the notice background never covers the screen (live memory
+check with default config and no `.ini`: overlay stays off, MainFrame reaches
+its normal application state). With `skip_notice=0` the notice enters state `3`
+at ≈9.7 s and finishes naturally at ≈22.2 s (unchanged). Also verified with
+`[text] enabled=0` and the prologue + native text afterwards. The game's `.exe`
+was not modified.
 
 ### Build from source
 

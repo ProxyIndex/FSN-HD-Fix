@@ -8,13 +8,25 @@
 //   boot controller = *(void**)(MainFrame + 0x320)
 //   controller + 0x68 : state (signed byte): 0 idle, 1 loading config,
 //                       2 ready, 3 displaying, 4/5 finishing,
-//                       6 finished -> sets "done" flag +0x6f and returns to 0.
+//                       6 finished -> clears the overlay fields, sets the
+//                       "done" flag +0x6f and returns to 0.
 //   controller + 0x6f : done flag waited for by MainFrame.
+//   controller + 0x8c : overlay fade direction (non-zero = MainFrame's draw
+//                       pass paints the notice background + picture).
 //
 // When the controller becomes ready (state 2, before any frame is drawn) we set
 // its state to 6. On the next engine tick the controller runs its own normal
-// completion handler (sets the done flag and goes idle) and the boot sequence
-// continues as if the notice had played. No frame of the notice is rendered.
+// completion handler (clears the overlay fields, sets the done flag and goes
+// idle) and the boot sequence continues without rendering the notice.
+//
+// One subtlety: later in the boot the engine's SubFrameLogo stage re-arms the
+// overlay fields (+0x8c = 1, duration 0) directly, expecting the notice state
+// machine to clear them when it finishes. Since we already completed the
+// controller, that re-arm would leave the solid background (white) on screen
+// forever. So after completion we keep guarding the controller: whenever it is
+// idle and the overlay got re-armed, we clear the overlay fields again (same
+// cleanup as the engine's state 6 handler). If the notice controller is ever
+// triggered again (state 2/3), it is completed again.
 //
 // The offsets/signatures are for the current Steam build of the game. The
 // signature check runs once against the in-memory exe image; if the game is
@@ -31,20 +43,23 @@ static const unsigned char kBootSkipSigState[32] = {
     0xEC, 0x90, 0x00, 0x00, 0x00, 0x48, 0x8B, 0x05, 0x64, 0x7A, 0x80, 0x00, 0x48, 0x33, 0xC4, 0x48
 };
 
-static volatile LONG g_bootSkipDone = 0;     // 1 = finished or disabled (no more work)
+static volatile LONG g_bootSkipOff = 0;      // 1 = feature off (disabled / mismatch / observe finished)
 static bool g_bootSkipSigChecked = false;
-static bool g_bootSkipForced = false;
-static bool g_bootSkipSeenShown = false;
+static bool g_bootSkipForced = false;        // notice skipped; waiting for completion / guarding
+static bool g_bootSkipCompleted = false;     // completion observed; guard mode active
+static bool g_bootSkipSeenShown = false;     // observe-only: notice was displayed
 static int g_bootSkipLastState = -99;
+static int g_bootSkipSuppressed = 0;
 static ULONGLONG g_bootSkipStart = 0;
 static ULONGLONG g_bootSkipForcedAt = 0;
 
-// SEH-safe probe: reads the controller pointer and its state/done fields.
+// SEH-safe probe: reads the controller pointer and its state/done/overlay fields.
 // Kept free of C++ objects so __try/__except is allowed.
-static bool bootSkipProbe(HMODULE exe, void** outCtrl, int* outState, int* outDone) {
+static bool bootSkipProbe(HMODULE exe, void** outCtrl, int* outState, int* outDone, int* outOverlay) {
     *outCtrl = nullptr;
     *outState = -1;
     *outDone = 0;
+    *outOverlay = 0;
     __try {
         void* mf = *(void**)((unsigned char*)exe + 0xC71028);
         if (mf) {
@@ -53,6 +68,7 @@ static bool bootSkipProbe(HMODULE exe, void** outCtrl, int* outState, int* outDo
             if (ctrl) {
                 *outState = (int)*(signed char*)((unsigned char*)ctrl + 0x68);
                 *outDone = (int)*(unsigned char*)((unsigned char*)ctrl + 0x6f);
+                *outOverlay = (int)*(int*)((unsigned char*)ctrl + 0x8c);
             }
         }
         return true;
@@ -62,8 +78,16 @@ static bool bootSkipProbe(HMODULE exe, void** outCtrl, int* outState, int* outDo
     }
 }
 
+// Same cleanup the engine's boot-logo state 6 handler performs: stop drawing the
+// notice overlay (fade direction + timing fields) without touching the state.
+static void bootSkipClearOverlay(void* ctrl) {
+    *(long long*)((unsigned char*)ctrl + 0x8c) = 0;
+    *(long long*)((unsigned char*)ctrl + 0x84) = 0;
+    *(int*)((unsigned char*)ctrl + 0x80) = 0;
+}
+
 static void bootSkipTick() {
-    if (g_bootSkipDone) return;
+    if (g_bootSkipOff) return;
     const bool observeOnly = !g_hiCfg.skipNotice;
     if (observeOnly && !g_log) return;   // disabled and no diagnostics
     HMODULE exe = GetModuleHandleW(nullptr);
@@ -76,7 +100,7 @@ static void bootSkipTick() {
         g_bootSkipStart = GetTickCount64();
         if (!ok) {
             if (g_log) logf("bootskip: exe signature mismatch; feature disabled");
-            g_bootSkipDone = 1;
+            g_bootSkipOff = 1;
             return;
         }
         if (g_log) logf("bootskip: exe signature ok (%s)",
@@ -84,21 +108,24 @@ static void bootSkipTick() {
                                     : "startup notice will be skipped");
     }
     void* ctrl = nullptr;
-    int state = -1, done = 0;
-    if (!bootSkipProbe(exe, &ctrl, &state, &done)) {
+    int state = -1, done = 0, overlay = 0;
+    if (!bootSkipProbe(exe, &ctrl, &state, &done, &overlay)) {
         if (g_log) logf("bootskip: memory probe failed; feature disabled");
-        g_bootSkipDone = 1;
+        g_bootSkipOff = 1;
         return;
     }
     ULONGLONG now = GetTickCount64();
     if (!ctrl) {
         if (now - g_bootSkipStart > 120000) {
             if (g_log) logf("bootskip: timeout (no controller); feature disabled");
-            g_bootSkipDone = 1;
+            g_bootSkipOff = 1;
         }
         return;
     }
+
     if (!g_bootSkipForced) {
+        // Waiting for the notice to become ready; observe-only mode logs the
+        // engine's own transitions and stops when the notice finished.
         if (state != g_bootSkipLastState) {
             g_bootSkipLastState = state;
             if (g_log && (state == 0 || state == 1 || state == 2 || state == 3 || state == 4 || state == 5 || state == 6))
@@ -117,22 +144,45 @@ static void bootSkipTick() {
             }
         } else if (observeOnly && g_bootSkipSeenShown && (done || state == 0)) {
             if (g_log) logf("bootskip: notice finished naturally at t=%llu ms (state=%d done=%d)", now - g_bootSkipStart, state, done);
-            g_bootSkipDone = 1;
+            g_bootSkipOff = 1;
         } else if (now - g_bootSkipStart > 120000) {
             if (g_log) logf("bootskip: timeout waiting for notice (state=%d); stopped watching", state);
-            g_bootSkipDone = 1;
+            g_bootSkipOff = 1;
         }
         return;
     }
-    // Forced: wait until the engine's completion handler runs (state -> 0, done flag set).
-    if (done || state == 0) {
-        if (g_log) logf("bootskip: completed at t=%llu ms (state=%d done=%d)", now - g_bootSkipStart, state, done);
-        g_bootSkipDone = 1;
-    } else if (state == 2 || state == 3) {
-        *(signed char*)((unsigned char*)ctrl + 0x68) = 6;   // safety: trigger again if it restarted
-        if (g_log) logf("bootskip: state %d -> 6 again (t=%llu ms)", state, now - g_bootSkipStart);
-    } else if (now - g_bootSkipForcedAt > 10000) {
-        if (g_log) logf("bootskip: warning: completion not observed (state=%d done=%d)", state, done);
-        g_bootSkipDone = 1;
+
+    if (!g_bootSkipCompleted) {
+        // Forced: wait until the engine's completion handler runs (state -> 0, done flag set).
+        if (done || state == 0) {
+            g_bootSkipCompleted = true;
+            if (g_log) logf("bootskip: completed at t=%llu ms (state=%d done=%d)", now - g_bootSkipStart, state, done);
+            // fall through to the guard check below
+        } else if (state == 2 || state == 3) {
+            *(signed char*)((unsigned char*)ctrl + 0x68) = 6;   // safety: trigger again if it restarted
+            if (g_log) logf("bootskip: state %d -> 6 again (t=%llu ms)", state, now - g_bootSkipStart);
+            return;
+        } else if (now - g_bootSkipForcedAt > 10000) {
+            if (g_log) logf("bootskip: warning: completion not observed (state=%d done=%d)", state, done);
+            g_bootSkipOff = 1;
+            return;
+        } else {
+            return;
+        }
+    }
+
+    // Guard mode: the notice is skipped, but SubFrameLogo may re-arm the overlay
+    // fields (+0x8c = 1) later in the boot expecting the notice state machine to
+    // clear them. Clear them again while the controller is idle so the notice
+    // background never covers the screen.
+    if (state == 2 || state == 3) {
+        *(signed char*)((unsigned char*)ctrl + 0x68) = 6;
+        if (g_log) logf("bootskip: guard: state %d -> 6 (t=%llu ms)", state, now - g_bootSkipStart);
+    } else if (state == 0 && overlay != 0) {
+        bootSkipClearOverlay(ctrl);
+        g_bootSkipSuppressed++;
+        if (g_log && (g_bootSkipSuppressed <= 4 || (g_bootSkipSuppressed % 100) == 0))
+            logf("bootskip: cleared re-armed notice overlay (count=%d overlay=%d t=%llu ms)",
+                 g_bootSkipSuppressed, overlay, now - g_bootSkipStart);
     }
 }
